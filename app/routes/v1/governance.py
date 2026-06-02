@@ -4,25 +4,130 @@
 
 from fastapi import APIRouter, Depends, UploadFile, File
 from sqlalchemy.orm import Session
+from sqlalchemy import func
 from app.database import get_db
 from app.deps import get_current_user
-from app.models.shared import User
+from app.models.shared import (
+    User, Violation, CovenanPlan, GovernanceRevision, IoTData, UserHabit, Preference
+)
 from app.schemas.request import (
-    SyncIoTRulesRequest,
-    ViolationRequest,
-    NVCRequest
+    SyncIoTRulesRequest, ViolationRequest, NVCRequest
 )
 from app.utils.response_wrapper import ResponseWrapper
+from app.utils.constants import VIOLATION_DEDUCTION_RULES, RuleType, BASE_CREDIT_SCORE
 from datetime import datetime, timedelta
 import os
 import uuid
 import shutil
+import json
+import logging
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/governance", tags=["Governance"])
 
 # 证据图片存储目录
-EVIDENCE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "uploads", "evidence")
+EVIDENCE_DIR = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+    "uploads", "evidence",
+)
 os.makedirs(EVIDENCE_DIR, exist_ok=True)
+
+
+# ==================== 辅助函数 ====================
+
+
+def _recalc_voting_weight(credit_score: int) -> float:
+    """根据信用积分计算投票权重修正器。"""
+    if credit_score >= 90:
+        return 1.0
+    elif credit_score >= 70:
+        return 0.85
+    elif credit_score >= 50:
+        return 0.7
+    elif credit_score >= 30:
+        return 0.5
+    else:
+        return 0.3
+
+
+def _generate_nvc_narrative(
+    conflict_type: str,
+    involved_parties: list,
+    friction_count: int,
+    habits: dict,
+    preferences: dict,
+) -> str:
+    """基于 NVC（非暴力沟通）四步法生成调解叙述。"""
+
+    # 冲突类型的中文映射
+    conflict_labels = {
+        "LIGHT_AND_NOISE": "关灯与噪音",
+        "AC_TEMPERATURE": "空调温度",
+        "SCHEDULE_MISMATCH": "作息时间差异",
+        "GENERAL": "日常相处",
+    }
+    conflict_label = conflict_labels.get(conflict_type, "日常相处")
+
+    # NVC 四步：观察 → 感受 → 需要 → 请求
+    observation = (
+        f"系统观察提示：在过去一周，关于{conflict_label}的问题发生了"
+        f"{friction_count}次轻微摩擦。"
+    )
+
+    # 根据冲突类型生成不同的感受和需要描述
+    if conflict_type == "LIGHT_AND_NOISE":
+        feeling_a = "晚睡的一方可能感到被束缚，觉得自己的自由受到了限制"
+        feeling_b = "早睡的一方可能感到疲惫和烦躁，因为休息质量受到了影响"
+        need = "双方都需要在「个人自由」和「集体休息」之间找到平衡点"
+        request = "建议协商一个明确的熄灯时间，并为晚睡一方提供静音台灯或耳机等替代方案"
+        transitional = {
+            "lightsOffTime": "23:30",
+            "specialClause": "晚睡方可使用静音台灯，音量需控制在40dB以下",
+            "reviewDate": "一周后回顾执行情况",
+        }
+    elif conflict_type == "AC_TEMPERATURE":
+        feeling_a = "怕热的一方可能感到闷热不适，影响睡眠和学习效率"
+        feeling_b = "怕冷的一方可能感到身体不适，甚至影响健康"
+        need = "双方都需要一个舒适的体感温度环境"
+        request = "建议采用折中温度，并允许使用个人调温设备（小风扇/薄毯）进行微调"
+        transitional = {
+            "acTemp": 25,
+            "specialClause": "怕冷方可使用个人薄毯，怕热方可使用USB小风扇",
+            "reviewDate": "一周后回顾执行情况",
+        }
+    elif conflict_type == "SCHEDULE_MISMATCH":
+        feeling_a = "早起的一方可能感到焦虑，担心打扰到还在休息的室友"
+        feeling_b = "晚起的一方可能感到被噪音打扰，影响休息质量"
+        need = "双方都需要尊重彼此的作息节奏"
+        request = "建议早起一方尽量轻声行动，晚起一方可使用耳塞和眼罩"
+        transitional = {
+            "morningProtocol": "早起方使用振动闹钟，轻声行动",
+            "nightProtocol": "晚睡方23:30后使用耳机",
+            "reviewDate": "一周后回顾执行情况",
+        }
+    else:
+        feeling_a = "一方可能感到自己的需求被忽视"
+        feeling_b = "另一方可能感到被指责或不被理解"
+        need = "双方都需要感到被尊重和被倾听"
+        request = "建议双方坐下来坦诚交流各自的需求，共同制定双方都能接受的方案"
+        transitional = {
+            "action": "安排一次寝室会议，每人轮流表达需求",
+            "reviewDate": "一周后回顾执行情况",
+        }
+
+    narrative = (
+        f"【观察】{observation}\n\n"
+        f"【感受】在这类冲突中，{feeling_a}；而{feeling_b}。\n\n"
+        f"【需要】{need}。\n\n"
+        f"【请求】{request}。\n\n"
+        f"——以上由寝室智能自治系统基于行为数据生成，仅供参考。"
+    )
+
+    return narrative
+
+
+# ==================== 路由端点 ====================
 
 
 @router.post("/upload-evidence")
@@ -43,7 +148,10 @@ async def upload_evidence(
 
             urls.append(f"/uploads/evidence/{filename}")
 
-        return ResponseWrapper.success(data={"urls": urls, "count": len(urls)}, message="证据图片上传成功")
+        return ResponseWrapper.success(
+            data={"urls": urls, "count": len(urls)},
+            message="证据图片上传成功",
+        )
 
     except Exception as e:
         return ResponseWrapper.server_error(str(e))
@@ -55,18 +163,49 @@ async def sync_iot_rules(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """同步公约规则至 IoT 自动化平台"""
+    """同步公约规则至 IoT 自动化平台
+
+    将公约规则以 JSON 格式记录到最新的 GovernanceRevision 中，
+    供外部 IoT 平台通过 API 拉取执行。
+    """
     try:
-        # TODO: 实现规则同步逻辑
+        # 找到该房间最新的活跃治理周期
+        revision = db.query(GovernanceRevision).filter(
+            GovernanceRevision.room_id == request.room_id,
+            GovernanceRevision.status == "active",
+        ).order_by(GovernanceRevision.cycle_number.desc()).first()
+
+        if not revision:
+            return ResponseWrapper.not_found("未找到活跃的治理周期，请先发起公约迭代")
+
+        # 将规则序列化为 JSON 存入 execution_report
+        rules_data = []
+        for rule in request.rules:
+            rules_data.append({
+                "ruleId": rule.rule_id,
+                "targetDevice": rule.target_device,
+                "cronExpression": rule.cron_expression,
+                "executionAction": rule.execution_action,
+                "payload": rule.payload,
+            })
+
+        report = json.loads(revision.execution_report) if revision.execution_report else {}
+        report["iotRules"] = rules_data
+        report["syncedAt"] = datetime.utcnow().isoformat()
+        revision.execution_report = json.dumps(report, ensure_ascii=False)
+        db.commit()
+
         data = {
             "roomId": request.room_id,
+            "cycleId": revision.cycle_id,
             "rulesCount": len(request.rules),
             "synced": True,
-            "message": "公约规则已同步至IoT自动化平台"
+            "message": "公约规则已同步至治理周期记录，IoT平台可通过API拉取执行",
         }
         return ResponseWrapper.success(data=data)
 
     except Exception as e:
+        logger.error(f"Sync IoT rules error: {e}")
         return ResponseWrapper.server_error(str(e))
 
 
@@ -76,20 +215,93 @@ async def report_violation(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """违约事件判定与寝室信用积分扣减"""
+    """违约事件判定与寝室信用积分扣减
+
+    1. 将违约事件存入 Violation 表
+    2. 根据 rule_type 查表确定扣分
+    3. 扣除违约者信用分
+    4. 更新投票权重
+    5. 返回处理结果
+    """
     try:
-        # TODO: 实现违约处理逻辑
+        # 验证违约者存在
+        violator = db.query(User).filter(User.user_id == request.violator_id).first()
+        if not violator:
+            return ResponseWrapper.not_found("未找到该用户")
+
+        if violator.room_id != request.room_id:
+            return ResponseWrapper.client_error("该用户不在指定寝室中")
+
+        # 不能举报自己
+        if user.user_id == request.violator_id:
+            return ResponseWrapper.client_error("不能举报自己的违约行为")
+
+        # 确定扣分
+        rule_type = request.rule_type.upper()
+        try:
+            rule_enum = RuleType(rule_type)
+        except ValueError:
+            return ResponseWrapper.client_error(
+                f"不支持的规则类型: {rule_type}，支持: {[e.value for e in RuleType]}"
+            )
+
+        deducted_points = VIOLATION_DEDUCTION_RULES.get(rule_enum, 3)
+
+        # 处理证据图片列表
+        evidence_images_str = json.dumps(request.evidence_images) if request.evidence_images else None
+
+        # 创建违约记录
+        violation = Violation(
+            room_id=request.room_id,
+            reporter_id=user.user_id,
+            violator_id=request.violator_id,
+            rule_type=rule_type,
+            evidence_log=request.evidence_log,
+            evidence_images=evidence_images_str,
+            deducted_points=deducted_points,
+            status="pending_analysis",
+        )
+        db.add(violation)
+        db.flush()  # 获取 violation.id
+
+        # 扣除信用分
+        old_score = violator.credit_score
+        violator.credit_score = max(0, violator.credit_score - deducted_points)
+
+        # 更新投票权重
+        violator.voting_weight_modifier = _recalc_voting_weight(violator.credit_score)
+
+        db.commit()
+        db.refresh(violation)
+
+        # 构建广播通知
+        rule_labels = {
+            "LIGHTS_OFF": "灯光管理",
+            "AC_TEMP": "空调温度",
+            "NOISE": "噪音控制",
+        }
+        rule_label = rule_labels.get(rule_type, rule_type)
+        broadcast_notice = (
+            f"【寝室治理通告】：检测到{rule_label}违规行为，"
+            f"扣除{violator.username}信用分{deducted_points}分"
+            f"（{old_score}→{violator.credit_score}）。"
+            f"当前投票权重调整为{violator.voting_weight_modifier:.0%}。"
+        )
+
         data = {
+            "violationId": violation.id,
             "userId": request.violator_id,
-            "deductedPoints": 5,
-            "remainingCreditScore": 85,
-            "votingWeightModifier": 0.85,
-            "broadcastNotice": "【寝室法庭通告】：监测到凌晨02:00床位A灯光异常开启，扣除室友A信用分5分。当前公约修订投票权重降至85%。",
-            "evidenceImages": request.evidence_images or []
+            "deductedPoints": deducted_points,
+            "remainingCreditScore": violator.credit_score,
+            "votingWeightModifier": violator.voting_weight_modifier,
+            "broadcastNotice": broadcast_notice,
+            "status": "pending_analysis",
         }
         return ResponseWrapper.success(data=data, message="违约事件已记录并触发信用惩罚")
 
     except Exception as e:
+        logger.error(f"Report violation error: {e}")
+        db.rollback()
         return ResponseWrapper.server_error(str(e))
 
 
@@ -99,23 +311,99 @@ async def initiate_revision(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """发起新一轮公约迭代周期"""
+    """发起新一轮公约迭代周期
+
+    基于该房间的历史违约数据生成执行报告，并创建新的治理周期。
+    """
     try:
-        # TODO: 实现周期迭代初始化逻辑
+        # 权限校验
+        if user.room_id != room_id:
+            return ResponseWrapper.forbidden("只能在自己所在寝室发起公约迭代")
+
+        # 获取上一个周期
+        last_revision = db.query(GovernanceRevision).filter(
+            GovernanceRevision.room_id == room_id,
+        ).order_by(GovernanceRevision.cycle_number.desc()).first()
+
+        # 如果有上一个周期，将其标记为已完成
+        if last_revision and last_revision.status == "active":
+            last_revision.status = "completed"
+
+        # 计算新周期号
+        cycle_number = (last_revision.cycle_number + 1) if last_revision else 1
+
+        # 生成执行报告：统计上一周期的违约数据
+        thirty_days_ago = datetime.utcnow() - timedelta(days=30)
+        violations = db.query(Violation).filter(
+            Violation.room_id == room_id,
+            Violation.created_at >= thirty_days_ago,
+        ).all()
+
+        # 按规则类型统计
+        rule_counts = {}
+        for v in violations:
+            rule_counts[v.rule_type] = rule_counts.get(v.rule_type, 0) + 1
+
+        most_friction_rule = max(rule_counts, key=rule_counts.get) if rule_counts else "无"
+        rule_labels = {
+            "LIGHTS_OFF": "灯光管理纠纷",
+            "AC_TEMP": "空调温度纠纷",
+            "NOISE": "噪音控制纠纷",
+        }
+        most_friction_label = rule_labels.get(most_friction_rule, most_friction_rule)
+
+        # 检测行为趋势（基于 IoT 数据）
+        recent_iot = db.query(IoTData).filter(
+            IoTData.room_id == room_id,
+            IoTData.event_timestamp >= datetime.utcnow() - timedelta(days=7),
+        ).all()
+
+        behavior_trend = "行为数据暂无明显趋势变化"
+        late_night_events = [
+            e for e in recent_iot
+            if e.event_timestamp.hour >= 0 and e.event_timestamp.hour < 6
+        ]
+        if len(late_night_events) > len(recent_iot) * 0.3 and len(recent_iot) > 5:
+            behavior_trend = "近两周深夜活动频率偏高，作息平衡可能已被打破"
+
+        execution_report = {
+            "totalViolationsRecorded": len(violations),
+            "ruleBreakdown": rule_counts,
+            "mostFrictionRule": most_friction_label,
+            "behaviorShiftTrend": behavior_trend,
+            "reportGeneratedAt": datetime.utcnow().isoformat(),
+        }
+
+        # 创建新周期
+        cycle_id = f"CYC_{datetime.utcnow().strftime('%Y_W%W')}_{cycle_number:02d}"
+        revision = GovernanceRevision(
+            cycle_id=cycle_id,
+            room_id=room_id,
+            cycle_number=cycle_number,
+            status="active",
+            execution_report=json.dumps(execution_report, ensure_ascii=False),
+        )
+        db.add(revision)
+        db.commit()
+        db.refresh(revision)
+
+        # 创建配套投票会话
+        vote_session_id = f"VOTE_{uuid.uuid4().hex[:8].upper()}"
+        revision.vote_session_id = vote_session_id
+        db.commit()
+
         data = {
             "roomId": room_id,
-            "cycleId": "CYC_2026_W20",
-            "executionReport": {
-                "totalViolationsRecorded": 3,
-                "mostFrictionRule": "空调温度纠纷",
-                "behaviorShiftTrend": "行为数据表明，室友B近两周入睡时间呈线性延后趋势，原公约平衡已打破。"
-            },
-            "voteSessionId": "VOTE_99012",
-            "status": "AWAITING_RE_NEGOTIATION"
+            "cycleId": cycle_id,
+            "cycleNumber": cycle_number,
+            "executionReport": execution_report,
+            "voteSessionId": vote_session_id,
+            "status": "AWAITING_RE_NEGOTIATION",
         }
         return ResponseWrapper.success(data=data, message="新周期公约迭代已就绪")
 
     except Exception as e:
+        logger.error(f"Initiate revision error: {e}")
         return ResponseWrapper.server_error(str(e))
 
 
@@ -127,52 +415,40 @@ async def get_covenant_history(
 ):
     """获取公约历史记录"""
     try:
-        # TODO: 从数据库查询公约历史
-        now = datetime.utcnow()
-        history = [
-            {
-                "cycleId": "CYC_2026_W18",
-                "status": "ACTIVE",
-                "createdAt": (now - timedelta(days=2)).isoformat(),
-                "plan": {
-                    "planId": "P_NASH_05",
-                    "type": "纳什解",
-                    "rules": {
-                        "acTemp": 25,
-                        "lightsOffTime": "23:30",
-                        "noisePolicy": "23:00后使用耳机",
-                        "specialClause": "周三由室友A关灯"
-                    }
-                },
-                "voteResult": {
-                    "totalVoters": 4,
-                    "agreeCount": 3,
-                    "disagreeCount": 1,
-                    "status": "PASSED"
+        # 从数据库查询真实的公约历史
+        revisions = db.query(GovernanceRevision).filter(
+            GovernanceRevision.room_id == room_id,
+        ).order_by(GovernanceRevision.cycle_number.desc()).all()
+
+        plans = db.query(CovenanPlan).filter(
+            CovenanPlan.room_id == room_id,
+        ).all()
+
+        history = []
+        for rev in revisions:
+            # 解析执行报告
+            report = json.loads(rev.execution_report) if rev.execution_report else {}
+
+            # 找到关联的公约方案
+            plan_data = None
+            for p in plans:
+                plan_details = json.loads(p.plan_details) if p.plan_details else {}
+                plan_data = {
+                    "planId": p.plan_id,
+                    "type": p.plan_type,
+                    "rules": plan_details,
                 }
-            },
-            {
-                "cycleId": "CYC_2026_W16",
-                "status": "SUPERSEDED",
-                "createdAt": (now - timedelta(days=16)).isoformat(),
-                "plan": {
-                    "planId": "P_KS_03",
-                    "type": "KS解",
-                    "rules": {
-                        "acTemp": 26,
-                        "lightsOffTime": "00:00",
-                        "noisePolicy": "22:30后保持安静",
-                        "specialClause": "无"
-                    }
-                },
-                "voteResult": {
-                    "totalVoters": 4,
-                    "agreeCount": 4,
-                    "disagreeCount": 0,
-                    "status": "PASSED"
-                }
-            },
-        ]
+                break
+
+            history.append({
+                "cycleId": rev.cycle_id,
+                "cycleNumber": rev.cycle_number,
+                "status": rev.status.upper(),
+                "createdAt": rev.created_at.isoformat() if rev.created_at else None,
+                "plan": plan_data,
+                "executionReport": report,
+            })
+
         return ResponseWrapper.success(data={
             "roomId": room_id,
             "history": history,
@@ -180,6 +456,7 @@ async def get_covenant_history(
         })
 
     except Exception as e:
+        logger.error(f"Covenant history error: {e}")
         return ResponseWrapper.server_error(str(e))
 
 
@@ -191,32 +468,34 @@ async def get_active_votes(
 ):
     """获取治理相关的活跃投票"""
     try:
-        # TODO: 从数据库查询治理相关投票
-        now = datetime.utcnow()
-        votes = [
-            {
-                "voteId": "VOTE_GOVERNANCE_01",
-                "title": "公约修订投票: 熄灯时间调整",
-                "description": "因室友B近期频繁晚归，提议将熄灯时间从23:00调整为23:30",
+        # 查询该房间最新的活跃治理周期
+        revision = db.query(GovernanceRevision).filter(
+            GovernanceRevision.room_id == room_id,
+            GovernanceRevision.status == "active",
+        ).order_by(GovernanceRevision.cycle_number.desc()).first()
+
+        votes = []
+        if revision and revision.vote_session_id:
+            votes.append({
+                "voteId": revision.vote_session_id,
+                "title": f"公约修订投票: 第{revision.cycle_number}轮迭代",
+                "description": f"基于最新行为数据发起的公约修订投票（周期 {revision.cycle_id}）",
                 "voteType": "REVISION",
                 "status": "ACTIVE",
                 "options": [
-                    {"index": 0, "text": "同意调整为23:30", "vote_count": 2, "voter_ids": ["U_001", "U_002"]},
-                    {"index": 1, "text": "保持23:00不变", "vote_count": 1, "voter_ids": ["U_003"]},
-                    {"index": 2, "text": "调整为23:15", "vote_count": 0, "voter_ids": []},
+                    {"index": 0, "text": "接受新公约方案", "vote_count": 0, "voter_ids": []},
+                    {"index": 1, "text": "保持现有公约不变", "vote_count": 0, "voter_ids": []},
                 ],
-                "totalVoters": 4,
-                "totalVoted": 3,
-                "createdAt": (now - timedelta(hours=6)).isoformat(),
-                "expiresAt": (now + timedelta(hours=42)).isoformat(),
-            },
-        ]
+                "createdAt": revision.created_at.isoformat() if revision.created_at else None,
+            })
+
         return ResponseWrapper.success(data={
             "votes": votes,
             "total": len(votes),
         })
 
     except Exception as e:
+        logger.error(f"Active votes error: {e}")
         return ResponseWrapper.server_error(str(e))
 
 
@@ -226,19 +505,91 @@ async def generate_nvc_mediation(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """生成非暴力沟通 (NVC) 冲突调解话术"""
+    """生成非暴力沟通 (NVC) 冲突调解话术
+
+    基于冲突类型、当事人实际偏好数据，生成结构化的 NVC 四步调解叙述。
+    """
     try:
-        # TODO: 实现NVC生成逻辑
+        # 权限校验
+        if user.room_id != request.room_id:
+            return ResponseWrapper.forbidden("只能为自己所在寝室生成调解话术")
+
+        # 收集当事人的习惯和偏好数据
+        habits = {}
+        preferences = {}
+        for uid in request.involved_parties:
+            habit = db.query(UserHabit).filter(UserHabit.user_id == uid).first()
+            pref = db.query(Preference).filter(
+                Preference.user_id == uid,
+                Preference.room_id == request.room_id,
+            ).first()
+            if habit:
+                habits[uid] = {
+                    "sleep_time": habit.sleep_time,
+                    "temp_preference": habit.temp_preference,
+                    "noise_sensitivity": habit.noise_sensitivity,
+                    "stay_up_late": habit.stay_up_late,
+                }
+            if pref:
+                preferences[uid] = {
+                    "sleep_time": pref.sleep_time,
+                    "ac_temp_preference": pref.ac_temp_preference,
+                    "noise_tolerance_level": pref.noise_tolerance_level,
+                }
+
+        # 生成 NVC 叙述
+        mediation_narrative = _generate_nvc_narrative(
+            conflict_type=request.conflict_type,
+            involved_parties=request.involved_parties,
+            friction_count=request.recent_friction_count,
+            habits=habits,
+            preferences=preferences,
+        )
+
+        # 生成过渡方案（基于冲突类型和实际偏好）
+        if request.conflict_type == "AC_TEMPERATURE":
+            # 取所有当事人的温度偏好的平均值
+            temps = []
+            for uid in request.involved_parties:
+                if uid in preferences and preferences[uid].get("ac_temp_preference"):
+                    temps.append(preferences[uid]["ac_temp_preference"])
+                elif uid in habits and habits[uid].get("temp_preference"):
+                    # 定性温度偏好映射为数值
+                    temp_map = {"怕冷": 28, "适中": 26, "怕热": 24}
+                    temps.append(temp_map.get(habits[uid]["temp_preference"], 26))
+
+            suggested_temp = round(sum(temps) / len(temps)) if temps else 25
+            transitional = {
+                "acTemp": suggested_temp,
+                "specialClause": "怕冷方可使用个人薄毯，怕热方可使用USB小风扇",
+                "reviewDate": "一周后回顾执行情况",
+            }
+        elif request.conflict_type == "LIGHT_AND_NOISE":
+            transitional = {
+                "lightsOffTime": "23:30",
+                "specialClause": "晚睡方可使用静音台灯，音量需控制在40dB以下",
+                "reviewDate": "一周后回顾执行情况",
+            }
+        elif request.conflict_type == "SCHEDULE_MISMATCH":
+            transitional = {
+                "morningProtocol": "早起方使用振动闹钟，轻声行动",
+                "nightProtocol": "晚睡方23:30后使用耳机",
+                "reviewDate": "一周后回顾执行情况",
+            }
+        else:
+            transitional = {
+                "action": "安排一次寝室会议，每人轮流表达需求",
+                "reviewDate": "一周后回顾执行情况",
+            }
+
         data = {
             "roomId": request.room_id,
-            "mediationNarrative": "系统观察提示：『我注意到在过去一周，关于关灯与起夜噪音的问题发生了3次轻微摩擦。』",
-            "suggestedTransitionalPlan": {
-                "lightsOffTime": "23:30",
-                "acTemp": 25,
-                "specialClause": "B使用静音配件"
-            }
+            "conflictType": request.conflict_type,
+            "mediationNarrative": mediation_narrative,
+            "suggestedTransitionalPlan": transitional,
         }
         return ResponseWrapper.success(data=data, message="NVC调解叙事话术生成成功")
 
     except Exception as e:
+        logger.error(f"NVC mediation error: {e}")
         return ResponseWrapper.server_error(str(e))

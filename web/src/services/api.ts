@@ -1,7 +1,8 @@
 import axios, { AxiosInstance, AxiosError, AxiosResponse } from 'axios'
 import { useAuthStore } from '../stores/authStore'
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000'
+// 开发环境用 localhost:8000，生产环境用相对路径（前后端部署在同一服务器）
+const API_URL = import.meta.env.VITE_API_URL || (import.meta.env.PROD ? '' : 'http://localhost:8000')
 
 /**
  * API客户端配置

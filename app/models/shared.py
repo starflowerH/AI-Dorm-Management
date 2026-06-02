@@ -121,6 +121,34 @@ class GovernanceRevision(Base, TimestampMixin):
     vote_session_id = Column(String(50), nullable=True)
 
 
+class Vote(Base, TimestampMixin):
+    """投票模型"""
+    __tablename__ = "votes"
+
+    id = Column(Integer, primary_key=True, index=True)
+    vote_id = Column(String(50), unique=True, index=True)
+    room_id = Column(String(50), index=True)
+    title = Column(String(200), nullable=False)
+    description = Column(Text, nullable=True)
+    vote_type = Column(String(20), default="PLAN")  # PLAN, REVISION, GENERAL
+    status = Column(String(20), default="ACTIVE")  # ACTIVE, PASSED, REJECTED, EXPIRED
+    options = Column(Text, nullable=False)  # JSON array of option texts
+    related_plan_id = Column(String(50), nullable=True)
+    total_voters = Column(Integer, default=0)
+    expires_at = Column(DateTime, nullable=True)
+    result = Column(String(200), nullable=True)  # 最终结果描述
+
+
+class VoteRecord(Base, TimestampMixin):
+    """投票记录模型（每人一票）"""
+    __tablename__ = "vote_records"
+
+    id = Column(Integer, primary_key=True, index=True)
+    vote_id = Column(String(50), index=True)
+    voter_id = Column(String(50), index=True)
+    option_index = Column(Integer, nullable=False)
+
+
 class UserHabit(Base, TimestampMixin):
     """用户习惯模型"""
     __tablename__ = "user_habits"
