@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, Navigate } from 'react-router-dom'
 
 // 邀请码配置 - 修改这里设置你的邀请码
 const VALID_CODES = ['dorm2026', 'test123']
@@ -13,8 +13,7 @@ export default function GatePage() {
   // 检查是否已通过门禁
   const isPassed = sessionStorage.getItem('gate_passed') === 'true'
   if (isPassed) {
-    navigate('/login', { replace: true })
-    return null
+    return <Navigate to="/login" replace />
   }
 
   const handleSubmit = (e: React.FormEvent) => {

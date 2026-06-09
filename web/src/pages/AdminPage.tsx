@@ -24,6 +24,8 @@ interface ViolationItem {
 interface UserItem {
   user_id: string
   username: string
+  real_name: string | null
+  student_id: string | null
   email: string | null
   phone: string | null
   room_id: string | null
@@ -60,6 +62,28 @@ export default function AdminPage() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [reviewNote, setReviewNote] = useState<Record<number, string>>({})
+  const [userSearch, setUserSearch] = useState('')
+  const [roomSearch, setRoomSearch] = useState('')
+  const [previewImage, setPreviewImage] = useState<string | null>(null)
+
+  // 搜索过滤
+  const filteredUsers = users.filter(u => {
+    if (!userSearch) return true
+    const q = userSearch.toLowerCase()
+    return u.username?.toLowerCase().includes(q) || 
+           u.user_id?.toLowerCase().includes(q) ||
+           (u.real_name && u.real_name.toLowerCase().includes(q)) ||
+           (u.student_id && u.student_id.toLowerCase().includes(q)) ||
+           (u.email && u.email.toLowerCase().includes(q)) ||
+           (u.phone && u.phone.includes(q))
+  })
+
+  const filteredRooms = rooms.filter(r => {
+    if (!roomSearch) return true
+    const q = roomSearch.toLowerCase()
+    return r.room_id?.toLowerCase().includes(q) || 
+           r.room_name?.toLowerCase().includes(q)
+  })
 
   useEffect(() => {
     if (tab === 'violations') fetchViolations()
@@ -224,7 +248,7 @@ export default function AdminPage() {
                 {v.evidence_images.length > 0 && (
                   <div className="flex gap-2 mb-3">
                     {v.evidence_images.map((url, i) => (
-                      <img key={i} src={url} alt={`证据${i + 1}`} className="w-20 h-20 object-cover rounded-lg border border-gray-200 cursor-pointer hover:scale-105 transition" />
+                      <img key={i} src={url} alt={`证据${i + 1}`} onClick={() => setPreviewImage(url)} className="w-20 h-20 object-cover rounded-lg border border-gray-200 cursor-pointer hover:scale-105 transition" />
                     ))}
                   </div>
                 )}
@@ -264,6 +288,16 @@ export default function AdminPage() {
       {/* 用户管理 */}
       {tab === 'users' && (
         <div className="space-y-4">
+          <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-4">
+            <input
+              type="text"
+              value={userSearch}
+              onChange={(e) => setUserSearch(e.target.value)}
+              placeholder="🔍 搜索用户名、学号、邮箱或手机号..."
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"
+            />
+            <p className="text-xs text-gray-400 mt-1">共 {filteredUsers.length} 个用户</p>
+          </div>
           {loading ? (
             <div className="flex justify-center py-12"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500" /></div>
           ) : (
@@ -281,18 +315,18 @@ export default function AdminPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {users.map((u) => (
+                  {filteredUsers.map((u) => (
                     <tr key={u.user_id} className="border-t border-gray-100 hover:bg-gray-50">
                       <td className="px-4 py-3">
-                        <p className="font-medium text-gray-800">{u.username}</p>
-                        <p className="text-xs text-gray-400">{u.user_id}</p>
+                        <p className="font-medium text-gray-800">{u.real_name || u.username}</p>
+                        <p className="text-xs text-gray-400">学号: {u.student_id || "未设置"}</p>
                       </td>
                       <td className="px-4 py-3 text-gray-600">{u.email || u.phone || '-'}</td>
                       <td className="px-4 py-3 text-gray-600">{u.room_id || '-'}</td>
                       <td className="px-4 py-3 text-center font-medium text-gray-800">{u.credit_score}</td>
                       <td className="px-4 py-3 text-center">
-                        <span className={`text-xs px-2 py-0.5 rounded-full ${u.role === 'admin' ? 'bg-purple-100 text-purple-700' : 'bg-gray-100 text-gray-600'}`}>
-                          {u.role === 'admin' ? '管理员' : '用户'}
+                        <span className={`text-xs px-2 py-0.5 rounded-full ${u.role === 'super_admin' || u.role === 'school_admin' ? 'bg-purple-100 text-purple-700' : 'bg-gray-100 text-gray-600'}`}>
+                          {u.role === 'super_admin' ? '超级管理员' : u.role === 'school_admin' ? '管理员' : '用户'}
                         </span>
                       </td>
                       <td className="px-4 py-3 text-center">
@@ -302,7 +336,7 @@ export default function AdminPage() {
                       </td>
                       <td className="px-4 py-3 text-right">
                         <div className="flex gap-1 justify-end">
-                          {u.role !== 'admin' && (
+                          {u.role !== 'super_admin' && u.role !== 'school_admin' && (
                             <>
                               <button onClick={() => handleAddAdmin(u.user_id)} className="text-xs text-purple-600 hover:text-purple-800 px-2 py-1">设为管理员</button>
                               <button onClick={() => handleBanUser(u.user_id, !u.is_banned)} className={`text-xs px-2 py-1 ${u.is_banned ? 'text-green-600 hover:text-green-800' : 'text-red-600 hover:text-red-800'}`}>
@@ -324,13 +358,23 @@ export default function AdminPage() {
       {/* 寝室管理 */}
       {tab === 'rooms' && (
         <div className="space-y-4">
+          <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-4">
+            <input
+              type="text"
+              value={roomSearch}
+              onChange={(e) => setRoomSearch(e.target.value)}
+              placeholder="🔍 搜索寝室ID或名称..."
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"
+            />
+            <p className="text-xs text-gray-400 mt-1">共 {filteredRooms.length} 个寝室</p>
+          </div>
           {loading ? (
             <div className="flex justify-center py-12"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500" /></div>
           ) : rooms.length === 0 ? (
             <div className="text-center py-12 text-gray-500">暂无寝室</div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {rooms.map((r) => (
+              {filteredRooms.map((r) => (
                 <div key={r.room_id} className="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
                   <div className="flex items-start justify-between mb-3">
                     <div>
@@ -353,6 +397,27 @@ export default function AdminPage() {
               ))}
             </div>
           )}
+        </div>
+      )}
+
+      {/* 图片预览弹窗 */}
+      {previewImage && (
+        <div
+          className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4"
+          onClick={() => setPreviewImage(null)}
+        >
+          <img
+            src={previewImage}
+            alt="证据预览"
+            className="max-w-full max-h-full object-contain rounded-lg"
+            onClick={(e) => e.stopPropagation()}
+          />
+          <button
+            onClick={() => setPreviewImage(null)}
+            className="absolute top-4 right-4 text-white text-3xl font-bold hover:text-gray-300"
+          >
+            ✕
+          </button>
         </div>
       )}
     </div>

@@ -10,6 +10,7 @@ export interface RoomMember {
 
 export interface RoomMembersResponse {
   room_id: string
+  room_name: string | null
   members: RoomMember[]
   total: number
 }

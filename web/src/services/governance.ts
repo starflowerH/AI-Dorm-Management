@@ -87,10 +87,14 @@ export interface CovenantVoteResult {
 
 export interface CovenantCycle {
   cycleId: string
-  status: 'ACTIVE' | 'SUPERSEDED' | 'EXPIRED'
+  cycleNumber?: number
+  status: string
   createdAt: string
-  plan: CovenantPlan
-  voteResult: CovenantVoteResult
+  plan?: CovenantPlan | null
+  executionReport?: Record<string, any>
+  voteResult?: CovenantVoteResult | null
+  covenantContent?: string | null
+  covenantFileUrl?: string | null
 }
 
 export interface CovenantHistoryResponse {
@@ -137,9 +141,11 @@ export const governanceService = {
     return response.data.data
   },
 
-  initiateRevision: async (roomId: string): Promise<InitiateRevisionResponse> => {
+  initiateRevision: async (roomId: string, covenantContent?: string): Promise<InitiateRevisionResponse> => {
+    const params: Record<string, string> = { room_id: roomId }
+    if (covenantContent) params.covenant_content = covenantContent
     const response = await apiClient.post('/api/v1/governance/revisions/initiate', null, {
-      params: { room_id: roomId },
+      params,
     })
     return response.data.data
   },

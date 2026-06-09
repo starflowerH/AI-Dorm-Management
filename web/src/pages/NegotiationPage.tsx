@@ -13,10 +13,11 @@ export default function NegotiationPage() {
   const { roomId } = useAuthStore()
   const [tab, setTab] = useState<'pareto' | 'solutions' | 'vote' | 'commit'>('pareto')
   const [frontier, setFrontier] = useState<ParetoFrontierResponse | null>(null)
-  const [solutions, setSolutions] = useState<OptimalSolutionsResponse | null>(null)
+  const [solutionsData, setSolutionsData] = useState<any>(null)
   const [votes, setVotes] = useState<VoteListResponse | null>(null)
-  const [selectedPlan, setSelectedPlan] = useState('')
+  const [selectedPlan, setSelectedPlan] = useState<any>(null)
   const [agreedUsers, setAgreedUsers] = useState('')
+  const [planContent, setPlanContent] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [commitResult, setCommitResult] = useState('')
@@ -55,7 +56,7 @@ export default function NegotiationPage() {
     setError('')
     try {
       const data = await negotiationService.getOptimalSolutions(roomId)
-      setSolutions(data)
+      setSolutionsData(data)
     } catch {
       setError('获取最优解失败')
     } finally {
@@ -85,8 +86,9 @@ export default function NegotiationPage() {
     try {
       const data = await negotiationService.commitPlan({
         room_id: roomId,
-        chosen_plan_id: selectedPlan,
+        chosen_plan_id: selectedPlan.planId,
         agreed_user_ids: agreedUsers.split(',').map((s) => s.trim()).filter(Boolean),
+        plan_content: planContent || undefined,
       })
       setCommitResult(data.message)
     } catch {
@@ -293,57 +295,51 @@ export default function NegotiationPage() {
             {loading ? '加载中...' : '🎯 加载数据'}
           </button>
 
-          {solutions && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {/* Nash */}
-              <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-                <div className="bg-gradient-to-r from-blue-500 to-blue-600 p-4">
-                  <h4 className="font-bold text-white">纳什博弈解</h4>
-                  <p className="text-xs text-blue-100 mt-1">{solutions.nashSolution.mathematicalBasis}</p>
-                </div>
-                <div className="p-5">
-                  <p className="text-sm text-gray-600 mb-4">{solutions.nashSolution.description}</p>
-                  <div className="space-y-2 mb-4">
-                    {Object.entries(solutions.nashSolution.details).map(([k, v]) => (
-                      <div key={k} className="flex justify-between text-xs">
-                        <span className="text-gray-500">{k}</span>
-                        <span className="font-medium text-gray-800">{v}</span>
+          {solutionsData && solutionsData.solutions && (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {solutionsData.solutions.map((sol: any, idx: number) => {
+                const colors = [
+                  'from-blue-500 to-blue-600',
+                  'from-green-500 to-green-600',
+                  'from-purple-500 to-purple-600',
+                  'from-orange-500 to-orange-600',
+                  'from-teal-500 to-teal-600',
+                ]
+                const color = colors[idx % colors.length]
+                return (
+                  <div key={sol.planId} className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+                    <div className={`bg-gradient-to-r ${color} p-4`}>
+                      <h4 className="font-bold text-white">{sol.methodLabel}</h4>
+                      <p className="text-xs text-white/80 mt-1">{sol.mathematicalBasis}</p>
+                    </div>
+                    <div className="p-5">
+                      <p className="text-sm text-gray-600 mb-4">{sol.description}</p>
+                      <div className="space-y-2 mb-4">
+                        <div className="flex justify-between text-xs">
+                          <span className="text-gray-500">空调温度</span>
+                          <span className="font-medium text-gray-800">{sol.details.acTemp}°C</span>
+                        </div>
+                        <div className="flex justify-between text-xs">
+                          <span className="text-gray-500">熄灯时间</span>
+                          <span className="font-medium text-gray-800">{sol.details.lightsOffTime}</span>
+                        </div>
+                        {Object.entries(sol.details).filter(([k]) => k.includes('满意度')).map(([k, v]) => (
+                          <div key={k} className="flex justify-between text-xs">
+                            <span className="text-gray-500">{k}</span>
+                            <span className="font-medium text-gray-800">{String(v)}</span>
+                          </div>
+                        ))}
                       </div>
-                    ))}
+                      <button
+                        onClick={() => { setSelectedPlan(sol); setPlanContent(`方案: ${sol.methodLabel}\n空调温度: ${sol.details.acTemp}°C\n熄灯时间: ${sol.details.lightsOffTime}`); setTab('commit') }}
+                        className="w-full bg-blue-500 hover:bg-blue-600 text-white text-sm py-2.5 rounded-lg transition"
+                      >
+                        选择此方案
+                      </button>
+                    </div>
                   </div>
-                  <button
-                    onClick={() => { setSelectedPlan(solutions.nashSolution.planId); setTab('commit') }}
-                    className="w-full bg-blue-500 hover:bg-blue-600 text-white text-sm py-2.5 rounded-lg transition"
-                  >
-                    选择此方案
-                  </button>
-                </div>
-              </div>
-
-              {/* KS */}
-              <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-                <div className="bg-gradient-to-r from-green-500 to-green-600 p-4">
-                  <h4 className="font-bold text-white">卡莱-斯莫罗丁斯基解</h4>
-                  <p className="text-xs text-green-100 mt-1">{solutions.kalaiSmarodinskySolution.mathematicalBasis}</p>
-                </div>
-                <div className="p-5">
-                  <p className="text-sm text-gray-600 mb-4">{solutions.kalaiSmarodinskySolution.description}</p>
-                  <div className="space-y-2 mb-4">
-                    {Object.entries(solutions.kalaiSmarodinskySolution.details).map(([k, v]) => (
-                      <div key={k} className="flex justify-between text-xs">
-                        <span className="text-gray-500">{k}</span>
-                        <span className="font-medium text-gray-800">{v}</span>
-                      </div>
-                    ))}
-                  </div>
-                  <button
-                    onClick={() => { setSelectedPlan(solutions.kalaiSmarodinskySolution.planId); setTab('commit') }}
-                    className="w-full bg-green-500 hover:bg-green-600 text-white text-sm py-2.5 rounded-lg transition"
-                  >
-                    选择此方案
-                  </button>
-                </div>
-              </div>
+                )
+              })}
             </div>
           )}
         </div>
@@ -534,16 +530,36 @@ export default function NegotiationPage() {
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 max-w-lg">
           <h4 className="font-bold text-gray-800 mb-4">提交协商方案</h4>
           <div className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">方案ID</label>
-              <input
-                type="text"
-                value={selectedPlan}
-                onChange={(e) => setSelectedPlan(e.target.value)}
-                placeholder="例如 P_NASH_05"
-                className="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
-              />
-            </div>
+            {/* 已选方案详情 */}
+            {selectedPlan ? (
+              <div className="bg-blue-50 rounded-xl p-4 border border-blue-200">
+                <h5 className="font-bold text-blue-800 mb-2">已选方案: {selectedPlan.methodLabel}</h5>
+                <div className="space-y-1 text-sm">
+                  <p className="text-blue-700">方案ID: {selectedPlan.planId}</p>
+                  <p className="text-blue-700">空调温度: {selectedPlan.details.acTemp}°C</p>
+                  <p className="text-blue-700">熄灯时间: {selectedPlan.details.lightsOffTime}</p>
+                  {Object.entries(selectedPlan.details).filter(([k]) => k.includes('满意度')).map(([k, v]) => (
+                    <p key={k} className="text-blue-700">{k}: {String(v)}</p>
+                  ))}
+                </div>
+                <button
+                  onClick={() => setSelectedPlan(null)}
+                  className="text-xs text-blue-500 mt-2 hover:underline"
+                >
+                  更换方案
+                </button>
+              </div>
+            ) : (
+              <div className="bg-gray-50 rounded-xl p-4 border border-gray-200 text-center">
+                <p className="text-gray-500">请先在"最优解"标签页选择一个方案</p>
+                <button
+                  onClick={() => setTab('solutions')}
+                  className="text-blue-500 text-sm mt-2 hover:underline"
+                >
+                  前往选择方案 →
+                </button>
+              </div>
+            )}
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">同意用户ID（逗号分隔）</label>
               <input
@@ -551,6 +567,16 @@ export default function NegotiationPage() {
                 value={agreedUsers}
                 onChange={(e) => setAgreedUsers(e.target.value)}
                 placeholder="U_123, U_456"
+                className="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">补充说明（可选）</label>
+              <textarea
+                value={planContent}
+                onChange={(e) => setPlanContent(e.target.value)}
+                rows={3}
+                placeholder="对方案的补充说明..."
                 className="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
               />
             </div>

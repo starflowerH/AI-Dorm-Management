@@ -57,6 +57,19 @@ export interface RoomComparisonResponse {
   metrics: ComparisonMetric[]
 }
 
+export interface SelfReportRequest {
+  actual_sleep_time?: string
+  actual_ac_temp?: number
+}
+
+export interface SelfReportResponse {
+  userId: string
+  roomId: string
+  actualSleepTime: string | null
+  actualAcTemp: number | null
+  saved: boolean
+}
+
 export const insightService = {
   getContrastReport: async (userId: string): Promise<ContrastReportResponse> => {
     const response = await apiClient.get('/api/v1/insights/contrast-report', {
@@ -79,6 +92,11 @@ export const insightService = {
 
   getRoomComparison: async (): Promise<RoomComparisonResponse> => {
     const response = await apiClient.get('/api/v1/insights/room-comparison')
+    return response.data.data
+  },
+
+  selfReport: async (data: SelfReportRequest): Promise<SelfReportResponse> => {
+    const response = await apiClient.post('/api/v1/insights/self-report', data)
     return response.data.data
   },
 }

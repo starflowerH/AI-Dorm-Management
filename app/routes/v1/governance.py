@@ -2,13 +2,13 @@
 模块三：自治治理模块 API routes
 """
 
-from fastapi import APIRouter, Depends, UploadFile, File
+from fastapi import APIRouter, Depends, UploadFile, File, Form, Form
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from app.database import get_db
 from app.deps import get_current_user
 from app.models.shared import (
-    User, Violation, CovenanPlan, GovernanceRevision, IoTData, UserHabit, Preference
+    User, Violation, CovenanPlan, GovernanceRevision, IoTData, UserHabit, Preference, Vote, VoteRecord
 )
 from app.schemas.request import (
     SyncIoTRulesRequest, ViolationRequest, NVCRequest
@@ -305,9 +305,93 @@ async def report_violation(
         return ResponseWrapper.server_error(str(e))
 
 
+@router.get("/violations/my")
+async def get_my_violations(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """获取当前用户相关的违约记录（我举报的 + 举报我的）"""
+    try:
+        violations = db.query(Violation).filter(
+            (Violation.violator_id == user.user_id) |
+            (Violation.reporter_id == user.user_id)
+        ).order_by(Violation.created_at.desc()).all()
+
+        records = []
+        for v in violations:
+            # 查举报者和被举报者的用户名
+            reporter = db.query(User).filter(User.user_id == v.reporter_id).first()
+            violator = db.query(User).filter(User.user_id == v.violator_id).first()
+
+            records.append({
+                "id": v.id,
+                "roomId": v.room_id,
+                "reporterId": v.reporter_id,
+                "reporterName": reporter.username if reporter else "未知",
+                "violatorId": v.violator_id,
+                "violatorName": violator.username if violator else "未知",
+                "ruleType": v.rule_type,
+                "evidenceLog": v.evidence_log,
+                "evidenceImages": json.loads(v.evidence_images) if v.evidence_images else [],
+                "deductedPoints": v.deducted_points,
+                "status": v.status,
+                "aiScore": v.ai_score,
+                "aiDecision": v.ai_decision,
+                "appealReason": v.appeal_reason,
+                "appealStatus": v.appeal_status,
+                "createdAt": v.created_at.isoformat() if v.created_at else None,
+                "role": "violator" if v.violator_id == user.user_id else "reporter",
+            })
+
+        return ResponseWrapper.success(data={
+            "total": len(records),
+            "records": records,
+        })
+
+    except Exception as e:
+        logger.error(f"Get my violations error: {e}")
+        return ResponseWrapper.server_error(str(e))
+
+
+@router.post("/violations/appeal")
+async def appeal_violation(
+    violation_id: int = Form(...),
+    reason: str = Form(...),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """对违约记录提交申诉"""
+    try:
+        violation = db.query(Violation).filter(Violation.id == violation_id).first()
+        if not violation:
+            return ResponseWrapper.not_found("未找到该违约记录")
+
+        # 只有被举报者才能申诉
+        if violation.violator_id != user.user_id:
+            return ResponseWrapper.forbidden("只有被举报者才能提交申诉")
+
+        # 已经申诉过了
+        if violation.appeal_status == "pending":
+            return ResponseWrapper.client_error("已提交过申诉，请等待审核")
+
+        violation.appeal_reason = reason
+        violation.appeal_status = "pending"
+        violation.status = "appealed"
+        db.commit()
+
+        return ResponseWrapper.success(message="申诉已提交，等待审核")
+
+    except Exception as e:
+        logger.error(f"Appeal violation error: {e}")
+        db.rollback()
+        return ResponseWrapper.server_error(str(e))
+
+
 @router.post("/revisions/initiate")
 async def initiate_revision(
-    room_id: str,
+    room_id: str = Form(...),
+    covenant_content: str = Form(None),
+    covenant_file: UploadFile = File(None),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -376,19 +460,45 @@ async def initiate_revision(
 
         # 创建新周期
         cycle_id = f"CYC_{datetime.utcnow().strftime('%Y_W%W')}_{cycle_number:02d}"
+        # 保存公约文件
+        covenant_file_url = None
+        if covenant_file:
+            ext = os.path.splitext(covenant_file.filename)[1] if covenant_file.filename else '.pdf'
+            filename = f"covenant_{uuid.uuid4().hex}{ext}"
+            filepath = os.path.join(EVIDENCE_DIR, filename)
+            with open(filepath, "wb") as buffer:
+                shutil.copyfileobj(covenant_file.file, buffer)
+            covenant_file_url = f"/uploads/evidence/{filename}"
+
         revision = GovernanceRevision(
             cycle_id=cycle_id,
             room_id=room_id,
             cycle_number=cycle_number,
             status="active",
             execution_report=json.dumps(execution_report, ensure_ascii=False),
+            covenant_content=covenant_content,
+            covenant_file_url=covenant_file_url,
         )
         db.add(revision)
         db.commit()
         db.refresh(revision)
 
         # 创建配套投票会话
+        # 创建关联投票
         vote_session_id = f"VOTE_{uuid.uuid4().hex[:8].upper()}"
+        member_count = db.query(User).filter(User.room_id == room_id).count() or 4
+        vote = Vote(
+            vote_id=vote_session_id,
+            room_id=room_id,
+            title=f"Revision Vote - Cycle {cycle_number}",
+            description="New covenant revision initiated. Please vote.",
+            vote_type="REVISION",
+            status="ACTIVE",
+            options='["Agree", "Disagree"]',
+            total_voters=member_count,
+            expires_at=datetime.utcnow() + timedelta(days=3),
+        )
+        db.add(vote)
         revision.vote_session_id = vote_session_id
         db.commit()
 
@@ -447,6 +557,8 @@ async def get_covenant_history(
                 "createdAt": rev.created_at.isoformat() if rev.created_at else None,
                 "plan": plan_data,
                 "executionReport": report,
+                "covenantContent": rev.covenant_content,
+                "covenantFileUrl": rev.covenant_file_url,
             })
 
         return ResponseWrapper.success(data={
@@ -466,28 +578,52 @@ async def get_active_votes(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """获取治理相关的活跃投票"""
+    """Get active governance votes for the room"""
     try:
-        # 查询该房间最新的活跃治理周期
-        revision = db.query(GovernanceRevision).filter(
-            GovernanceRevision.room_id == room_id,
-            GovernanceRevision.status == "active",
-        ).order_by(GovernanceRevision.cycle_number.desc()).first()
+        # Query active votes from the votes table
+        active_votes = db.query(Vote).filter(
+            Vote.room_id == room_id,
+            Vote.status == "ACTIVE",
+        ).all()
 
+        now = datetime.utcnow()
         votes = []
-        if revision and revision.vote_session_id:
+
+        for v in active_votes:
+            # Check expiration
+            if v.expires_at and v.expires_at < now:
+                v.status = "EXPIRED"
+                continue
+
+            # Get vote records
+            records = db.query(VoteRecord).filter(VoteRecord.vote_id == v.vote_id).all()
+            option_texts = json.loads(v.options) if v.options else []
+
+            # Count votes per option
+            vote_options = []
+            for i, text in enumerate(option_texts):
+                voter_ids = [r.voter_id for r in records if r.option_index == i]
+                vote_options.append({
+                    "index": i,
+                    "text": text,
+                    "vote_count": len(voter_ids),
+                    "voter_ids": voter_ids,
+                })
+
             votes.append({
-                "voteId": revision.vote_session_id,
-                "title": f"公约修订投票: 第{revision.cycle_number}轮迭代",
-                "description": f"基于最新行为数据发起的公约修订投票（周期 {revision.cycle_id}）",
-                "voteType": "REVISION",
-                "status": "ACTIVE",
-                "options": [
-                    {"index": 0, "text": "接受新公约方案", "vote_count": 0, "voter_ids": []},
-                    {"index": 1, "text": "保持现有公约不变", "vote_count": 0, "voter_ids": []},
-                ],
-                "createdAt": revision.created_at.isoformat() if revision.created_at else None,
+                "voteId": v.vote_id,
+                "title": v.title,
+                "description": v.description or "",
+                "voteType": v.vote_type,
+                "status": v.status,
+                "options": vote_options,
+                "totalVoters": v.total_voters,
+                "totalVoted": len(records),
+                "createdAt": v.created_at.isoformat() if v.created_at else None,
+                "expiresAt": v.expires_at.isoformat() if v.expires_at else None,
             })
+
+        db.commit()  # Update expired status
 
         return ResponseWrapper.success(data={
             "votes": votes,
@@ -497,7 +633,6 @@ async def get_active_votes(
     except Exception as e:
         logger.error(f"Active votes error: {e}")
         return ResponseWrapper.server_error(str(e))
-
 
 @router.post("/mediation/nvc-generate")
 async def generate_nvc_mediation(

@@ -14,6 +14,8 @@ export interface LoginResponse {
 export interface UserProfile {
   user_id: string
   username: string
+  real_name: string | null
+  student_id: string | null
   email: string | null
   phone: string | null
   school_id: string
@@ -64,13 +66,17 @@ export const authService = {
     email: string,
     otp: string,
     password: string,
-    school_id: string
+    school_id: string,
+    real_name: string,
+    student_id: string
   ): Promise<LoginResponse> => {
     const response = await apiClient.post('/api/v1/auth/email/register', {
       email,
       otp,
       password,
       school_id,
+      real_name,
+      student_id,
     })
     return response.data
   },
@@ -101,13 +107,17 @@ export const authService = {
     phone: string,
     otp: string,
     password: string,
-    school_id: string
+    school_id: string,
+    real_name: string,
+    student_id: string
   ): Promise<LoginResponse> => {
     const response = await apiClient.post('/api/v1/auth/phone/register', {
       phone,
       otp,
       password,
       school_id,
+      real_name,
+      student_id,
     })
     return response.data
   },
@@ -129,6 +139,24 @@ export const authService = {
   getUserProfile: async (): Promise<UserProfile> => {
     const response = await apiClient.get('/api/v1/auth/profile')
     return response.data
+  },
+
+  /**
+   * 更新用户资料
+   */
+  updateProfile: async (data: { username?: string; real_name?: string; student_id?: string }): Promise<UserProfile> => {
+    const response = await apiClient.put('/api/v1/auth/profile', data)
+    return response.data
+  },
+
+  /**
+   * 修改密码
+   */
+  changePassword: async (oldPassword: string, newPassword: string): Promise<void> => {
+    await apiClient.post('/api/v1/auth/change-password', {
+      old_password: oldPassword,
+      new_password: newPassword,
+    })
   },
 
   /**

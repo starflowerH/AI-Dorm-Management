@@ -16,6 +16,8 @@ from app.schemas.request import (
     LoginEmailRequest,
     LoginPhoneRequest,
     RefreshTokenRequest,
+    ChangePasswordRequest,
+    UpdateProfileRequest,
     TokenResponse,
     UserProfileResponse,
     OTPResponse,
@@ -125,6 +127,8 @@ async def register_email(
             email=request.email,
             username=request.email.split('@')[0],
             password=request.password,
+            real_name=request.real_name,
+            student_id=request.student_id,
         )
 
         UserService.verify_email(db, request.email)
@@ -258,6 +262,8 @@ async def register_phone(
             phone=request.phone,
             username=f"user_{request.phone[-8:]}",
             password=request.password,
+            real_name=request.real_name,
+            student_id=request.student_id,
         )
 
         UserService.verify_phone(db, request.phone)
@@ -344,6 +350,8 @@ async def get_profile(
     return UserProfileResponse(
         user_id=user.user_id,
         username=user.username,
+        real_name=user.real_name,
+        student_id=user.student_id,
         email=user.email,
         phone=user.phone,
         school_id=user.school_id,
@@ -354,3 +362,72 @@ async def get_profile(
         room_id=user.room_id,
         created_at=user.created_at,
     )
+
+
+@router.put("/profile", response_model=UserProfileResponse, summary="更新用户资料")
+async def update_profile(
+    request: UpdateProfileRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """更新当前用户的资料（用户名、真实姓名、学号）"""
+    if request.username is not None:
+        # 检查用户名是否已被其他人使用
+        existing = db.query(User).filter(
+            User.username == request.username,
+            User.user_id != user.user_id,
+        ).first()
+        if existing:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="该用户名已被使用"
+            )
+        user.username = request.username
+
+    if request.real_name is not None:
+        user.real_name = request.real_name
+
+    if request.student_id is not None:
+        user.student_id = request.student_id
+
+    db.commit()
+    db.refresh(user)
+
+    logger.info(f"用户 {user.user_id} 更新资料成功")
+    return UserProfileResponse(
+        user_id=user.user_id,
+        username=user.username,
+        real_name=user.real_name,
+        student_id=user.student_id,
+        email=user.email,
+        phone=user.phone,
+        school_id=user.school_id,
+        credit_score=user.credit_score,
+        is_email_verified=user.is_email_verified,
+        is_phone_verified=user.is_phone_verified,
+        role=user.role or "user",
+        room_id=user.room_id,
+        created_at=user.created_at,
+    )
+
+
+@router.post("/change-password", summary="修改密码")
+async def change_password(
+    request: ChangePasswordRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """修改当前用户的密码"""
+    # 验证旧密码
+    if not PasswordService.verify_password(request.old_password, user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="旧密码不正确"
+        )
+
+    # Hash新密码并更新
+    user.password_hash = PasswordService.hash_password(request.new_password)
+    db.commit()
+
+    logger.info(f"用户 {user.user_id} 修改密码成功")
+    return {"code": 200, "message": "密码修改成功", "data": None}

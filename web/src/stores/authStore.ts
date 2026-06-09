@@ -6,12 +6,14 @@ interface AuthStore {
   isNewUser: boolean
   user: UserProfile | null
   roomId: string | null
+  roomName: string | null
   schoolId: string | null
   role: string | null
   isLoading: boolean
   error: string | null
   setUser: (user: UserProfile | null) => void
   setRoomId: (roomId: string | null) => void
+  setRoomName: (roomName: string | null) => void
   setIsLoading: (loading: boolean) => void
   setError: (error: string | null) => void
   logout: () => void
@@ -24,6 +26,7 @@ export const useAuthStore = create<AuthStore>((set) => ({
   isNewUser: !localStorage.getItem('habits_completed'),
   user: null,
   roomId: null,
+  roomName: null,
   schoolId: null,
   role: null,
   isLoading: false,
@@ -44,6 +47,7 @@ export const useAuthStore = create<AuthStore>((set) => ({
       return { roomId }
     })
   },
+  setRoomName: (roomName) => set({ roomName }),
   setIsLoading: (isLoading) => set({ isLoading }),
   setError: (error) => set({ error }),
 
@@ -51,7 +55,7 @@ export const useAuthStore = create<AuthStore>((set) => ({
     localStorage.removeItem('access_token')
     localStorage.removeItem('refresh_token')
     localStorage.removeItem('habits_completed')
-    set({ user: null, isAuthenticated: false, isNewUser: false, roomId: null, schoolId: null, role: null })
+    set({ user: null, isAuthenticated: false, isNewUser: false, roomId: null, roomName: null, schoolId: null, role: null })
   },
 
   checkAuth: () => {

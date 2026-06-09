@@ -40,6 +40,10 @@ class RuleType(str, Enum):
     LIGHTS_OFF = "LIGHTS_OFF"
     AC_TEMP = "AC_TEMP"
     NOISE = "NOISE"
+    PERSONAL_ITEMS = "PERSONAL_ITEMS"
+    CLEANLINESS = "CLEANLINESS"
+    SMOKING = "SMOKING"
+    OTHER = "OTHER"
 
 
 class ConflictType(str, Enum):
@@ -63,6 +67,10 @@ VIOLATION_DEDUCTION_RULES = {
     RuleType.LIGHTS_OFF: 5,
     RuleType.AC_TEMP: 3,
     RuleType.NOISE: 4,
+    RuleType.PERSONAL_ITEMS: 3,
+    RuleType.CLEANLINESS: 2,
+    RuleType.SMOKING: 5,
+    RuleType.OTHER: 2,
 }
 
 # 基础信用分

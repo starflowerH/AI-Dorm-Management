@@ -16,6 +16,8 @@ class RegisterEmailRequest(BaseModel):
     username: str = Field(..., min_length=2, max_length=50)
     password: str = Field(..., min_length=6, max_length=100)
     school_id: str = Field(..., min_length=1)
+    real_name: str = Field(..., min_length=2, max_length=50, description="真实姓名")
+    student_id: str = Field(..., min_length=4, max_length=30, description="学号")
 
     @field_validator('username')
     @classmethod
@@ -31,6 +33,8 @@ class RegisterPhoneRequest(BaseModel):
     username: str = Field(..., min_length=2, max_length=50)
     password: str = Field(..., min_length=6, max_length=100)
     school_id: str = Field(..., min_length=1)
+    real_name: str = Field(..., min_length=2, max_length=50, description="真实姓名")
+    student_id: str = Field(..., min_length=4, max_length=30, description="学号")
 
 
 class SendEmailOTPRequest(BaseModel):
@@ -49,6 +53,8 @@ class VerifyEmailOTPRequest(BaseModel):
     otp: str = Field(..., min_length=6, max_length=6)
     password: str = Field(..., min_length=6)
     school_id: str = Field(..., min_length=1)
+    real_name: str = Field(..., min_length=2, max_length=50, description="真实姓名")
+    student_id: str = Field(..., min_length=4, max_length=30, description="学号")
 
 
 class VerifyPhoneOTPRequest(BaseModel):
@@ -57,6 +63,8 @@ class VerifyPhoneOTPRequest(BaseModel):
     otp: str = Field(..., min_length=6, max_length=6)
     password: str = Field(..., min_length=6)
     school_id: str = Field(..., min_length=1)
+    real_name: str = Field(..., min_length=2, max_length=50, description="真实姓名")
+    student_id: str = Field(..., min_length=4, max_length=30, description="学号")
 
 
 class LoginEmailRequest(BaseModel):
@@ -92,6 +100,8 @@ class UserProfileResponse(BaseModel):
     """用户资料响应"""
     user_id: str
     username: str
+    real_name: Optional[str] = None
+    student_id: Optional[str] = None
     email: Optional[str]
     phone: Optional[str]
     school_id: str
@@ -278,6 +288,7 @@ class CommitPlanRequest(BaseModel):
     chosen_plan_id: str
     custom_adjustment: Optional[Dict[str, Any]] = None
     agreed_user_ids: List[str]
+    plan_content: Optional[str] = None  # 方案内容/描述
 
 
 class CommitPlanResponse(BaseModel):
@@ -421,6 +432,7 @@ class RoomMember(BaseModel):
 class RoomMembersResponse(BaseModel):
     """寝室成员列表 - 响应"""
     room_id: str
+    room_name: Optional[str] = None
     members: List[RoomMember]
     total: int
 
@@ -475,6 +487,19 @@ class AddAdminRequest(BaseModel):
     """添加管理员"""
     user_id: str
     target_role: str = Field(default="school_admin", pattern=r'^(school_admin|super_admin)$')
+
+
+class ChangePasswordRequest(BaseModel):
+    """修改密码请求"""
+    old_password: str = Field(..., min_length=6)
+    new_password: str = Field(..., min_length=6, max_length=100)
+
+
+class UpdateProfileRequest(BaseModel):
+    """更新用户资料请求"""
+    username: Optional[str] = Field(None, min_length=2, max_length=50, description="用户名")
+    real_name: Optional[str] = Field(None, min_length=2, max_length=50, description="真实姓名")
+    student_id: Optional[str] = Field(None, min_length=4, max_length=30, description="学号")
 
 
 class BanUserRequest(BaseModel):

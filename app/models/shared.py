@@ -21,6 +21,8 @@ class User(Base, TimestampMixin):
     school_id = Column(String(50), ForeignKey("schools.school_id"), nullable=False, index=True)
     room_id = Column(String(50), index=True, nullable=True)
     username = Column(String(100), nullable=False)
+    real_name = Column(String(50), nullable=True)  # 真实姓名
+    student_id = Column(String(30), nullable=True, index=True)  # 学号
     email = Column(String(100), unique=True, nullable=True, index=True)
     phone = Column(String(20), unique=True, nullable=True, index=True)
     password_hash = Column(String(255), nullable=False)
@@ -119,6 +121,8 @@ class GovernanceRevision(Base, TimestampMixin):
     status = Column(String(20), default="active")  # active, completed
     execution_report = Column(Text, nullable=True)  # JSON format
     vote_session_id = Column(String(50), nullable=True)
+    covenant_content = Column(Text, nullable=True)  # 公约内容文本
+    covenant_file_url = Column(String(500), nullable=True)  # 公约文件URL
 
 
 class Vote(Base, TimestampMixin):
@@ -157,20 +161,46 @@ class UserHabit(Base, TimestampMixin):
     user_id = Column(String(50), unique=True, index=True)
     sleep_time = Column(String(20), nullable=True)  # 睡觉时间
     wake_time = Column(String(20), nullable=True)  # 起床时间
+    expected_sleep_time = Column(String(20), nullable=True)  # 期望睡觉时间
+    expected_wake_time = Column(String(20), nullable=True)  # 期望起床时间
+    weekend_diff = Column(String(50), nullable=True)  # 周末差异
+    alarm_habit = Column(String(50), nullable=True)  # 闹钟习惯
     nap_habit = Column(Boolean, default=False)  # 午休习惯
     stay_up_late = Column(Boolean, default=False)  # 经常熬夜
     cleanliness = Column(String(20), nullable=True)  # 打扫频率
     clean_level = Column(Integer, default=3)  # 整洁度要求 1-5
+    shower_freq = Column(String(20), nullable=True)  # 洗澡频率
+    clothes_wash = Column(String(20), nullable=True)  # 洗衣习惯
+    trash_duty = Column(String(20), nullable=True)  # 倒垃圾频率
+    meal_regularity = Column(String(20), nullable=True)  # 饮食规律
+    strong_food = Column(String(20), nullable=True)  # 重口味食物
+    delivery_freq = Column(String(20), nullable=True)  # 外卖频率
     temp_preference = Column(String(10), nullable=True)  # 温度偏好
     window_ventilation = Column(Boolean, default=False)  # 喜欢开窗
     light_preference = Column(String(20), nullable=True)  # 照明偏好
+    ac_habit = Column(String(20), nullable=True)  # 空调习惯
+    night_light = Column(String(20), nullable=True)  # 夜灯习惯
     noise_sensitivity = Column(String(20), nullable=True)  # 噪音敏感度
     use_headphones = Column(Boolean, default=False)  # 戴耳机
     game_video_sound = Column(Boolean, default=False)  # 游戏视频外放
+    video_call_tolerance = Column(String(20), nullable=True)  # 视频通话容忍度
+    video_call_freq = Column(String(20), nullable=True)  # 视频通话频率
     personality = Column(String(10), nullable=True)  # 性格
     bring_friends = Column(String(10), nullable=True)  # 带朋友频率
     smoking = Column(Boolean, default=False)  # 抽烟
     snoring = Column(Boolean, default=False)  # 打呼噜
+    has_partner = Column(Boolean, default=False)  # 有对象
+    partner_call_freq = Column(String(20), nullable=True)  # 与对象通话频率
     study_location = Column(String(20), nullable=True)  # 学习地点
-    special_schedule = Column(Text, nullable=True)  # 特殊作息说明
     quiet_study = Column(Boolean, default=False)  # 需要安静备考
+    exam_behavior = Column(String(20), nullable=True)  # 考试期间行为
+    remote_work = Column(Boolean, default=False)  # 远程办公
+    room_time = Column(String(20), nullable=True)  # 在寝室时间
+    item_sharing = Column(String(20), nullable=True)  # 物品分享
+    borrow_tolerance = Column(String(20), nullable=True)  # 借用容忍度
+    eat_near_desk = Column(String(20), nullable=True)  # 在书桌旁吃东西
+    public_space = Column(String(20), nullable=True)  # 公共空间使用
+    conflict_resolution = Column(String(20), nullable=True)  # 冲突解决方式
+    covenant_willingness = Column(Boolean, default=False)  # 公约意愿
+    duty_system = Column(String(20), nullable=True)  # 值日制度
+    special_schedule = Column(Text, nullable=True)  # 特殊作息说明

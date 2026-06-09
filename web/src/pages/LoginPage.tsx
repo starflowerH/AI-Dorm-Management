@@ -181,7 +181,7 @@ export default function LoginPage() {
 
         <p className="text-center text-gray-600 mt-6">
           没有账户？{' '}
-          <a href="/register" className="text-blue-500 hover:underline">
+          <a href="/register" className="text-blue-500 hover:underline" onClick={(e) => { e.preventDefault(); navigate('/register') }}>
             立即注册
           </a>
         </p>

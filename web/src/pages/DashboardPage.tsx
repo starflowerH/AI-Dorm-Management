@@ -4,6 +4,12 @@ import { authService, UserProfile } from '../services/auth'
 import { roomService, RoomMember, Activity, RankingItem } from '../services/room'
 import { useAuthStore } from '../stores/authStore'
 
+interface ChangePasswordForm {
+  oldPassword: string
+  newPassword: string
+  confirmPassword: string
+}
+
 const features = [
   { icon: '📊', title: '行为洞察', desc: '查看行为分析报告', path: '/insights', color: 'from-blue-500 to-blue-600' },
   { icon: '🤝', title: '博弈协商', desc: '参与利益协商', path: '/negotiation', color: 'from-purple-500 to-purple-600' },
@@ -12,7 +18,7 @@ const features = [
 ]
 
 export default function DashboardPage() {
-  const { user, setUser, roomId, setRoomId } = useAuthStore()
+  const { user, setUser, roomId, setRoomId, roomName, setRoomName } = useAuthStore()
   const [profile, setProfile] = useState<UserProfile | null>(null)
   const [members, setMembers] = useState<RoomMember[]>([])
   const [activities, setActivities] = useState<Activity[]>([])
@@ -28,6 +34,18 @@ export default function DashboardPage() {
   const [newRoomCapacity, setNewRoomCapacity] = useState(4)
   const [joinRoomId, setJoinRoomId] = useState('')
   const [roomActionLoading, setRoomActionLoading] = useState(false)
+
+  // 修改密码状态
+  const [showChangePassword, setShowChangePassword] = useState(false)
+  const [passwordForm, setPasswordForm] = useState<ChangePasswordForm>({ oldPassword: '', newPassword: '', confirmPassword: '' })
+  const [passwordLoading, setPasswordLoading] = useState(false)
+  const [passwordMsg, setPasswordMsg] = useState('')
+
+  // 编辑资料状态
+  const [showEditProfile, setShowEditProfile] = useState(false)
+  const [editForm, setEditForm] = useState({ username: '', real_name: '', student_id: '' })
+  const [editLoading, setEditLoading] = useState(false)
+  const [editMsg, setEditMsg] = useState('')
 
   const getErrorMessage = (err: any): string => {
     const detail = err.response?.data?.detail
@@ -54,6 +72,7 @@ export default function DashboardPage() {
             setMembers(membersRes.members)
             setActivities(activitiesRes.activities)
             setRanking(rankingRes.ranking)
+            if (membersRes.room_name) setRoomName(membersRes.room_name)
           } catch (roomErr: any) {
             console.error('获取寝室数据失败:', roomErr)
           }
@@ -78,9 +97,9 @@ export default function DashboardPage() {
       setError('')
       const result = await roomService.createRoom(newRoomName.trim(), newRoomCapacity)
       setRoomId(result.room_id)
+      setRoomName(result.room_name)
       setShowCreateRoom(false)
       setNewRoomName('')
-      // 刷新数据
       window.location.reload()
     } catch (err: any) {
       setError(getErrorMessage(err))
@@ -99,6 +118,7 @@ export default function DashboardPage() {
       setError('')
       const result = await roomService.joinRoom(joinRoomId.trim())
       setRoomId(result.room_id)
+      setRoomName(result.room_name)
       setShowJoinRoom(false)
       setJoinRoomId('')
       window.location.reload()
@@ -106,6 +126,59 @@ export default function DashboardPage() {
       setError(getErrorMessage(err))
     } finally {
       setRoomActionLoading(false)
+    }
+  }
+
+  const handleChangePassword = async () => {
+    setPasswordMsg('')
+    if (!passwordForm.oldPassword || !passwordForm.newPassword) {
+      setPasswordMsg('请填写所有字段')
+      return
+    }
+    if (passwordForm.newPassword.length < 6) {
+      setPasswordMsg('新密码至少6位')
+      return
+    }
+    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+      setPasswordMsg('两次输入的新密码不一致')
+      return
+    }
+    try {
+      setPasswordLoading(true)
+      await authService.changePassword(passwordForm.oldPassword, passwordForm.newPassword)
+      setPasswordMsg('密码修改成功！')
+      setPasswordForm({ oldPassword: '', newPassword: '', confirmPassword: '' })
+      setTimeout(() => { setShowChangePassword(false); setPasswordMsg('') }, 1500)
+    } catch (err: any) {
+      const detail = err.response?.data?.detail
+      setPasswordMsg(typeof detail === 'string' ? detail : '修改密码失败')
+    } finally {
+      setPasswordLoading(false)
+    }
+  }
+
+  const handleEditProfile = async () => {
+    setEditMsg('')
+    if (!editForm.username.trim()) {
+      setEditMsg('用户名不能为空')
+      return
+    }
+    try {
+      setEditLoading(true)
+      const updated = await authService.updateProfile({
+        username: editForm.username,
+        real_name: editForm.real_name || undefined,
+        student_id: editForm.student_id || undefined,
+      })
+      setProfile(updated)
+      setUser(updated)
+      setEditMsg('资料更新成功！')
+      setTimeout(() => { setShowEditProfile(false); setEditMsg('') }, 1500)
+    } catch (err: any) {
+      const detail = err.response?.data?.detail
+      setEditMsg(typeof detail === 'string' ? detail : '更新失败')
+    } finally {
+      setEditLoading(false)
     }
   }
 
@@ -159,7 +232,7 @@ export default function DashboardPage() {
 
       {/* 欢迎卡片 */}
       <div className="bg-gradient-to-r from-blue-500 to-indigo-600 rounded-2xl p-6 text-white">
-        <h2 className="text-2xl font-bold mb-1">{getGreeting()}，{profile?.username}！</h2>
+        <h2 className="text-2xl font-bold mb-1">{getGreeting()}，{profile?.real_name || profile?.username}！</h2>
         <p className="text-blue-100 text-sm">欢迎回到寝室智能自治系统</p>
         <div className="mt-4 flex gap-4">
           <div className="bg-white/20 rounded-lg px-4 py-2">
@@ -168,7 +241,7 @@ export default function DashboardPage() {
           </div>
           <div className="bg-white/20 rounded-lg px-4 py-2">
             <p className="text-xs text-blue-100">寝室</p>
-            <p className="text-xl font-bold">{roomId || '未加入'}</p>
+            <p className="text-xl font-bold">{roomName || roomId || '未加入'}</p>
           </div>
           <div className="bg-white/20 rounded-lg px-4 py-2">
             <p className="text-xs text-blue-100">成员</p>
@@ -280,13 +353,13 @@ export default function DashboardPage() {
         <div className="bg-green-50 border border-green-200 rounded-xl p-4 flex justify-between items-center">
           <div className="flex items-center gap-2">
             <span className="text-green-500">✓</span>
-            <span className="text-sm text-green-700">当前寝室: <strong className="text-green-800">{roomId}</strong></span>
+            <span className="text-sm text-green-700">当前寝室: <strong className="text-green-800">{roomName || roomId}</strong></span>
           </div>
         </div>
       )}
 
       {/* 用户信息卡片 */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
           <div className="flex items-center gap-3 mb-3">
             <div className="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center">
@@ -296,6 +369,39 @@ export default function DashboardPage() {
               <p className="text-xs text-gray-500">用户名</p>
               <p className="font-bold text-gray-800">{profile?.username}</p>
             </div>
+          </div>
+          <div className="flex gap-2">
+            <button
+              onClick={() => {
+                setEditForm({ username: profile?.username || '', real_name: profile?.real_name || '', student_id: profile?.student_id || '' })
+                setShowEditProfile(true)
+              }}
+              className="text-xs text-blue-500 hover:text-blue-700 font-medium"
+            >
+              ✏️ 编辑资料
+            </button>
+            <button
+              onClick={() => setShowChangePassword(true)}
+              className="text-xs text-gray-500 hover:text-gray-700 font-medium"
+            >
+              🔒 修改密码
+            </button>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
+          <div className="flex items-center gap-3 mb-3">
+            <div className="w-10 h-10 bg-indigo-100 rounded-full flex items-center justify-center">
+              <span className="text-indigo-600">👤</span>
+            </div>
+            <div>
+              <p className="text-xs text-gray-500">真实姓名</p>
+              <p className="font-bold text-gray-800">{profile?.real_name || '未设置'}</p>
+            </div>
+          </div>
+          <div className="mt-1">
+            <p className="text-xs text-gray-500">学号</p>
+            <p className="text-sm text-gray-700">{profile?.student_id || '未设置'}</p>
           </div>
         </div>
 
@@ -329,6 +435,128 @@ export default function DashboardPage() {
           </div>
         </div>
       </div>
+
+      {/* 修改密码模态框 */}
+      {showChangePassword && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setShowChangePassword(false)}>
+          <div className="bg-white rounded-2xl p-6 w-full max-w-md mx-4" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-lg font-bold text-gray-800 mb-4">🔒 修改密码</h3>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">旧密码</label>
+                <input
+                  type="password"
+                  value={passwordForm.oldPassword}
+                  onChange={(e) => setPasswordForm({ ...passwordForm, oldPassword: e.target.value })}
+                  placeholder="请输入旧密码"
+                  className="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">新密码</label>
+                <input
+                  type="password"
+                  value={passwordForm.newPassword}
+                  onChange={(e) => setPasswordForm({ ...passwordForm, newPassword: e.target.value })}
+                  placeholder="至少6位"
+                  className="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">确认新密码</label>
+                <input
+                  type="password"
+                  value={passwordForm.confirmPassword}
+                  onChange={(e) => setPasswordForm({ ...passwordForm, confirmPassword: e.target.value })}
+                  placeholder="再次输入新密码"
+                  className="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                />
+              </div>
+              {passwordMsg && (
+                <p className={`text-sm ${passwordMsg.includes('成功') ? 'text-green-600' : 'text-red-600'}`}>
+                  {passwordMsg}
+                </p>
+              )}
+              <div className="flex gap-2">
+                <button
+                  onClick={handleChangePassword}
+                  disabled={passwordLoading}
+                  className="flex-1 bg-blue-500 hover:bg-blue-600 disabled:bg-blue-300 text-white font-medium py-2.5 rounded-lg transition text-sm"
+                >
+                  {passwordLoading ? '修改中...' : '确认修改'}
+                </button>
+                <button
+                  onClick={() => { setShowChangePassword(false); setPasswordMsg('') }}
+                  className="px-4 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 font-medium rounded-lg transition text-sm"
+                >
+                  取消
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 编辑资料模态框 */}
+      {showEditProfile && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setShowEditProfile(false)}>
+          <div className="bg-white rounded-2xl p-6 w-full max-w-md mx-4" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-lg font-bold text-gray-800 mb-4">✏️ 编辑资料</h3>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">用户名</label>
+                <input
+                  type="text"
+                  value={editForm.username}
+                  onChange={(e) => setEditForm({ ...editForm, username: e.target.value })}
+                  placeholder="2-50个字符"
+                  className="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">真实姓名</label>
+                <input
+                  type="text"
+                  value={editForm.real_name}
+                  onChange={(e) => setEditForm({ ...editForm, real_name: e.target.value })}
+                  placeholder="请输入真实姓名"
+                  className="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">学号</label>
+                <input
+                  type="text"
+                  value={editForm.student_id}
+                  onChange={(e) => setEditForm({ ...editForm, student_id: e.target.value })}
+                  placeholder="请输入学号"
+                  className="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+                />
+              </div>
+              {editMsg && (
+                <p className={`text-sm ${editMsg.includes('成功') ? 'text-green-600' : 'text-red-600'}`}>
+                  {editMsg}
+                </p>
+              )}
+              <div className="flex gap-2">
+                <button
+                  onClick={handleEditProfile}
+                  disabled={editLoading}
+                  className="flex-1 bg-blue-500 hover:bg-blue-600 disabled:bg-blue-300 text-white font-medium py-2.5 rounded-lg transition text-sm"
+                >
+                  {editLoading ? '保存中...' : '保存'}
+                </button>
+                <button
+                  onClick={() => { setShowEditProfile(false); setEditMsg('') }}
+                  className="px-4 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 font-medium rounded-lg transition text-sm"
+                >
+                  取消
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 寝室详情 */}
       {roomId && (

@@ -30,6 +30,7 @@ export interface CommitPlanRequest {
   chosen_plan_id: string
   custom_adjustment?: Record<string, string | number>
   agreed_user_ids: string[]
+  plan_content?: string
 }
 
 export interface CommitPlanResponse {

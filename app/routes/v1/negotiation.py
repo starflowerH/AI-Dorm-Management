@@ -336,34 +336,81 @@ async def get_optimal_solutions(
             ks_plan = pareto_points[ks_idx]
             ks_utils = pareto_utilities[ks_idx]
 
-        def build_plan_description(plan, utils, method_name):
+        # 3. 平等解 (Egalitarian) - 最大化最小效用
+        egal_idx = 0
+        egal_max_min = -1
+        for i in range(len(pareto_utilities)):
+            min_util = min(pareto_utilities[i])
+            if min_util > egal_max_min:
+                egal_max_min = min_util
+                egal_idx = i
+        egal_plan = pareto_points[egal_idx]
+        egal_utils = pareto_utilities[egal_idx]
+
+        # 4. 功利主义解 (Utilitarian) - 最大化总效用
+        util_idx = 0
+        util_max_sum = -1
+        for i in range(len(pareto_utilities)):
+            total = sum(pareto_utilities[i])
+            if total > util_max_sum:
+                util_max_sum = total
+                util_idx = i
+        util_plan = pareto_points[util_idx]
+        util_utils = pareto_utilities[util_idx]
+
+        # 5. 折中解 - 选择最接近平均效用的点
+        avg_utils = [sum(pareto_utilities[i][k] for i in range(len(pareto_utilities))) / len(pareto_utilities) for k in range(n_members)]
+        comp_idx = 0
+        comp_min_dist = float('inf')
+        for i in range(len(pareto_utilities)):
+            dist = sum((pareto_utilities[i][k] - avg_utils[k]) ** 2 for k in range(n_members))
+            if dist < comp_min_dist:
+                comp_min_dist = dist
+                comp_idx = i
+        comp_plan = pareto_points[comp_idx]
+        comp_utils = pareto_utilities[comp_idx]
+
+        def build_plan_description(plan, utils, method_name, method_label, basis):
             temp = plan["temp"]
             sleep = _minutes_to_time(plan["sleep_min"])
             utils_str = ", ".join(
                 f"{roommates[k]['username']}={utils[k]:.1f}" for k in range(n_members)
             )
+            details = {
+                "acTemp": temp,
+                "lightsOffTime": sleep,
+            }
+            for k in range(n_members):
+                details[f"{roommates[k]['username']}满意度"] = f"{utils[k]:.1f}"
             return {
                 "planId": f"P_{method_name.upper()}_{uuid.uuid4().hex[:4].upper()}",
-                "mathematicalBasis": (
-                    f"Maximize {' × '.join(f'U_{roommates[k]['username']}' for k in range(n_members))}"
-                    if method_name == "nash"
-                    else "Proportional to Ideal Maximum Payoff (最小化到理想比例线的距离)"
-                ),
-                "description": (
-                    f"{'纳什博弈解' if method_name == 'nash' else '卡莱-斯莫罗丁斯基解'}"
-                    f"（各成员效用: {utils_str}）"
-                ),
-                "details": {
-                    "acTemp": temp,
-                    "lightsOffTime": sleep,
-                    "utilities": {roommates[k]["username"]: utils[k] for k in range(n_members)},
-                },
+                "methodName": method_name,
+                "methodLabel": method_label,
+                "mathematicalBasis": basis,
+                "description": f"{method_label}（各成员效用: {utils_str}）",
+                "details": details,
             }
+
+        # Build formula strings separately to avoid f-string backslash issues
+        nash_formula = " × ".join(f"U_{m['username']}" for m in roommates)
+        util_formula = " + ".join(f"U_{m['username']}" for m in roommates)
+
+        all_solutions = [
+            build_plan_description(nash_plan, nash_utils, "nash", "纳什博弈解",
+                f"Maximize {nash_formula}"),
+            build_plan_description(ks_plan, ks_utils, "ks", "卡莱-斯莫罗丁斯基解",
+                "Proportional to Ideal Maximum Payoff (最小化到理想比例线的距离)"),
+            build_plan_description(egal_plan, egal_utils, "egalitarian", "平等解",
+                "Maximize min(U_i) (最大化最低效用，保障弱势方)"),
+            build_plan_description(util_plan, util_utils, "utilitarian", "功利主义解",
+                f"Maximize {util_formula} (最大化总效用)"),
+            build_plan_description(comp_plan, comp_utils, "compromise", "折中解",
+                "Minimize distance to average utility (最接近全体平均满意度)"),
+        ]
 
         solutions = {
             "roomId": room_id,
-            "nashSolution": build_plan_description(nash_plan, nash_utils, "nash"),
-            "kalaiSmarodinskySolution": build_plan_description(ks_plan, ks_utils, "ks"),
+            "solutions": all_solutions,
             "roommates": [
                 {"userId": m["user_id"], "username": m["username"],
                  "idealTemp": m["ideal_temp"],
@@ -411,6 +458,8 @@ async def commit_plan(
         plan_details["agreedUserIds"] = request.agreed_user_ids
         plan_details["agreedCount"] = len(request.agreed_user_ids)
         plan_details["totalMembers"] = len(members)
+        if request.plan_content:
+            plan_details["planContent"] = request.plan_content
 
         # 归档该房间之前的活跃方案
         old_plans = db.query(CovenanPlan).filter(

@@ -24,6 +24,8 @@ class UserService:
         phone: Optional[str] = None,
         username: str = None,
         password: str = None,
+        real_name: Optional[str] = None,
+        student_id: Optional[str] = None,
     ) -> User:
         """
         创建新用户
@@ -35,6 +37,8 @@ class UserService:
             phone: 电话
             username: 用户名
             password: 密码（将被哈希）
+            real_name: 真实姓名
+            student_id: 学号
 
         Returns:
             创建的User对象
@@ -52,6 +56,8 @@ class UserService:
             email=email,
             phone=phone,
             username=username,
+            real_name=real_name,
+            student_id=student_id,
             password_hash=password_hash,
             is_email_verified=False,
             is_phone_verified=False,

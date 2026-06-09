@@ -5,12 +5,14 @@ import { useAuthStore } from '../stores/authStore'
 
 export default function RegisterPage() {
   const navigate = useNavigate()
-  const { setUser, setIsLoading } = useAuthStore()
+  const { setUser } = useAuthStore()
   const [step, setStep] = useState<'choice' | 'email' | 'phone'>('choice')
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
   const [password, setPassword] = useState('')
   const [otp, setOtp] = useState('')
+  const [realName, setRealName] = useState('')
+  const [studentId, setStudentId] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [otpSent, setOtpSent] = useState(false)
@@ -75,6 +77,14 @@ export default function RegisterPage() {
 
   // 邮箱注册
   const handleEmailRegister = async () => {
+    if (!realName) {
+      setError('请输入真实姓名')
+      return
+    }
+    if (!studentId) {
+      setError('请输入学号')
+      return
+    }
     if (!password) {
       setError('请输入密码')
       return
@@ -87,15 +97,12 @@ export default function RegisterPage() {
     try {
       setLoading(true)
       setError('')
-      const result = await authService.registerWithEmail(email, otp, password, schoolId)
+      const result = await authService.registerWithEmail(email, otp, password, schoolId, realName, studentId)
       localStorage.setItem('access_token', result.access_token)
       localStorage.setItem('refresh_token', result.refresh_token)
-      setUser({
-        user_id: result.user_id,
-        username: result.username,
-        school_id: result.school_id,
-        role: result.role,
-      } as any)
+      // 获取完整用户资料
+      const profile = await authService.getUserProfile()
+      setUser(profile)
       navigate('/habits')
     } catch (err: any) {
       setError(getErrorMessage(err))
@@ -130,6 +137,14 @@ export default function RegisterPage() {
 
   // 电话注册
   const handlePhoneRegister = async () => {
+    if (!realName) {
+      setError('请输入真实姓名')
+      return
+    }
+    if (!studentId) {
+      setError('请输入学号')
+      return
+    }
     if (!password) {
       setError('请输入密码')
       return
@@ -142,15 +157,12 @@ export default function RegisterPage() {
     try {
       setLoading(true)
       setError('')
-      const result = await authService.registerWithPhone(phone, otp, password, schoolId)
+      const result = await authService.registerWithPhone(phone, otp, password, schoolId, realName, studentId)
       localStorage.setItem('access_token', result.access_token)
       localStorage.setItem('refresh_token', result.refresh_token)
-      setUser({
-        user_id: result.user_id,
-        username: result.username,
-        school_id: result.school_id,
-        role: result.role,
-      } as any)
+      // 获取完整用户资料
+      const profile = await authService.getUserProfile()
+      setUser(profile)
       navigate('/habits')
     } catch (err: any) {
       setError(getErrorMessage(err))
@@ -214,7 +226,7 @@ export default function RegisterPage() {
 
           <p className="text-center text-gray-600 mt-6">
             已有账户？{' '}
-            <a href="/login" className="text-blue-500 hover:underline">
+            <a href="/login" className="text-blue-500 hover:underline" onClick={(e) => { e.preventDefault(); navigate('/login') }}>
               立即登录
             </a>
           </p>
@@ -230,6 +242,28 @@ export default function RegisterPage() {
           <h1 className="text-2xl font-bold mb-6 text-gray-800">📧 邮箱注册</h1>
 
           <SchoolSelector />
+
+          <div className="mb-4">
+            <label className="block text-gray-700 font-bold mb-2">真实姓名</label>
+            <input
+              type="text"
+              value={realName}
+              onChange={(e) => setRealName(e.target.value)}
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"
+              placeholder="请输入真实姓名"
+            />
+          </div>
+
+          <div className="mb-4">
+            <label className="block text-gray-700 font-bold mb-2">学号</label>
+            <input
+              type="text"
+              value={studentId}
+              onChange={(e) => setStudentId(e.target.value)}
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"
+              placeholder="请输入学号"
+            />
+          </div>
 
           <div className="mb-4">
             <label className="block text-gray-700 font-bold mb-2">邮箱</label>
@@ -315,6 +349,28 @@ export default function RegisterPage() {
         <h1 className="text-2xl font-bold mb-6 text-gray-800">📱 电话注册</h1>
 
         <SchoolSelector />
+
+        <div className="mb-4">
+          <label className="block text-gray-700 font-bold mb-2">真实姓名</label>
+          <input
+            type="text"
+            value={realName}
+            onChange={(e) => setRealName(e.target.value)}
+            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-green-500"
+            placeholder="请输入真实姓名"
+          />
+        </div>
+
+        <div className="mb-4">
+          <label className="block text-gray-700 font-bold mb-2">学号</label>
+          <input
+            type="text"
+            value={studentId}
+            onChange={(e) => setStudentId(e.target.value)}
+            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-green-500"
+            placeholder="请输入学号"
+          />
+        </div>
 
         <div className="mb-4">
           <label className="block text-gray-700 font-bold mb-2">电话号码</label>

@@ -77,6 +77,68 @@ export interface FullPreferenceData {
 }
 
 // Convert camelCase keys to snake_case for backend
+// Convert snake_case keys from backend to camelCase for frontend
+function fromSnakeCase(data: Record<string, any>): FullPreferenceData {
+  const map: Record<string, string> = {
+    sleep_time: 'sleepTime',
+    wake_time: 'wakeTime',
+    expected_sleep_time: 'expectedSleepTime',
+    expected_wake_time: 'expectedWakeTime',
+    weekend_diff: 'weekendDiff',
+    alarm_habit: 'alarmHabit',
+    nap_habit: 'napHabit',
+    stay_up_late: 'stayUpLate',
+    clean_level: 'cleanLevel',
+    shower_freq: 'showerFreq',
+    clothes_wash: 'clothesWash',
+    trash_duty: 'trashDuty',
+    meal_regularity: 'mealRegularity',
+    strong_food: 'strongFood',
+    delivery_freq: 'deliveryFreq',
+    temp_preference: 'tempPreference',
+    window_ventilation: 'windowVentilation',
+    light_preference: 'lightPreference',
+    ac_habit: 'acHabit',
+    night_light: 'nightLight',
+    noise_sensitivity: 'noiseSensitivity',
+    use_headphones: 'useHeadphones',
+    game_video_sound: 'gameVideoSound',
+    video_call_tolerance: 'videoCallTolerance',
+    video_call_freq: 'videoCallFreq',
+    bring_friends: 'bringFriends',
+    study_location: 'studyLocation',
+    quiet_study: 'quietStudy',
+    exam_behavior: 'examBehavior',
+    remote_work: 'remoteWork',
+    room_time: 'roomTime',
+    item_sharing: 'itemSharing',
+    borrow_tolerance: 'borrowTolerance',
+    eat_near_desk: 'eatNearDesk',
+    public_space: 'publicSpace',
+    conflict_resolution: 'conflictResolution',
+    covenant_willingness: 'covenantWillingness',
+    duty_system: 'dutySystem',
+    special_schedule: 'specialSchedule',
+    has_partner: 'hasPartner',
+    partner_call_freq: 'partnerCallFreq',
+    // fields that are the same in both cases
+    cleanliness: 'cleanliness',
+    personality: 'personality',
+    smoking: 'smoking',
+    snoring: 'snoring',
+  }
+  const result: Record<string, any> = {}
+  for (const [key, value] of Object.entries(data)) {
+    if (key === 'room_id') {
+      result['room_id'] = value
+      continue
+    }
+    const camelKey = map[key] || key
+    result[camelKey] = value
+  }
+  return result as unknown as FullPreferenceData
+}
+
 function toSnakeCase(data: FullPreferenceData) {
   const map: Record<string, string> = {
     sleepTime: 'sleep_time',
@@ -143,6 +205,8 @@ export const preferenceService = {
 
   getMyPreference: async (): Promise<FullPreferenceData | null> => {
     const response = await apiClient.get('/api/v1/preferences/my')
-    return response.data.data
+    const raw = response.data.data
+    if (!raw || (typeof raw === 'object' && Object.keys(raw).length === 0)) return null
+    return fromSnakeCase(raw)
   },
 }

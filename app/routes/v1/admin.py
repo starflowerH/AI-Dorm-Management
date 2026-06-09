@@ -69,7 +69,7 @@ async def update_school(
 
 # ==================== 违约审核 ====================
 
-@router.get("/violations", response_model=AdminViolationListResponse, summary="获取待审核违约列表")
+@router.get("/violations", summary="获取待审核违约列表")
 async def get_violations(
     status_filter: str = "all",
     db: Session = Depends(get_db),
@@ -121,7 +121,7 @@ async def get_violations(
             created_at=v.created_at.isoformat() if v.created_at else "",
         ))
 
-    return AdminViolationListResponse(items=items, total=len(items))
+    return ResponseWrapper.success(data={"items": items, "total": len(items)})
 
 
 @router.post("/violations/review", summary="管理员审核违约")
@@ -253,6 +253,8 @@ async def get_users(
         {
             "user_id": u.user_id,
             "username": u.username,
+            "real_name": u.real_name,
+            "student_id": u.student_id,
             "email": u.email,
             "phone": u.phone,
             "room_id": u.room_id,

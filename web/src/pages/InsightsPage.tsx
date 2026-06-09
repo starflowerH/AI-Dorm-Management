@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useAuthStore } from '../stores/authStore'
+import apiClient from '../services/api'
 import {
   insightService,
   ContrastReportResponse,
@@ -19,6 +20,11 @@ export default function InsightsPage() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
+  // 自报表单状态
+  const [showSelfReport, setShowSelfReport] = useState(false)
+  const [selfReportForm, setSelfReportForm] = useState({ actual_sleep_time: '', actual_ac_temp: '' })
+  const [selfReportLoading, setSelfReportLoading] = useState(false)
+
   useEffect(() => {
     if (tab === 'trends' && !trends) {
       fetchTrends()
@@ -32,8 +38,15 @@ export default function InsightsPage() {
     setLoading(true)
     setError('')
     try {
-      const data = await insightService.getContrastReport(user.user_id)
-      setContrast(data)
+      const res = await apiClient.get('/api/v1/insights/contrast-report', {
+        params: { user_id: user.user_id },
+      })
+      if (res.data.code === 200 && res.data.data) {
+        setContrast(res.data.data)
+      } else {
+        setError(res.data.message || '获取对比报告失败')
+        setContrast(null)
+      }
     } catch {
       setError('获取对比报告失败')
     } finally {
@@ -46,8 +59,14 @@ export default function InsightsPage() {
     setLoading(true)
     setError('')
     try {
-      const data = await insightService.getConflictPrediction(roomId)
-      setPrediction(data)
+      const res = await apiClient.get('/api/v1/insights/conflict-prediction', {
+        params: { room_id: roomId },
+      })
+      if (res.data.code === 200 && res.data.data) {
+        setPrediction(res.data.data)
+      } else {
+        setError(res.data.message || '获取冲突预警失败')
+      }
     } catch {
       setError('获取冲突预警失败')
     } finally {
@@ -78,6 +97,28 @@ export default function InsightsPage() {
       setError('获取对比数据失败')
     } finally {
       setLoading(false)
+    }
+  }
+
+  const handleSelfReport = async () => {
+    setSelfReportLoading(true)
+    setError('')
+    try {
+      const payload: { actual_sleep_time?: string; actual_ac_temp?: number } = {}
+      if (selfReportForm.actual_sleep_time) payload.actual_sleep_time = selfReportForm.actual_sleep_time
+      if (selfReportForm.actual_ac_temp) payload.actual_ac_temp = Number(selfReportForm.actual_ac_temp)
+      await insightService.selfReport(payload)
+      setShowSelfReport(false)
+      setSelfReportForm({ actual_sleep_time: '', actual_ac_temp: '' })
+      // 刷新对比报告
+      if (user) {
+        const data = await insightService.getContrastReport(user.user_id)
+        setContrast(data)
+      }
+    } catch {
+      setError('提交自报数据失败')
+    } finally {
+      setSelfReportLoading(false)
     }
   }
 
@@ -124,7 +165,7 @@ export default function InsightsPage() {
             {loading ? '加载中...' : '📊 查看报告'}
           </button>
 
-          {contrast && (
+          {contrast && contrast.explicitProfile && contrast.implicitProfile && (
             <>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
@@ -152,6 +193,12 @@ export default function InsightsPage() {
                       <span className="text-green-600">📱</span>
                     </div>
                     <h4 className="font-bold text-gray-700">实际行为</h4>
+                    <button
+                      onClick={() => setShowSelfReport(true)}
+                      className="ml-auto text-xs bg-green-500 hover:bg-green-600 text-white px-3 py-1.5 rounded-lg transition"
+                    >
+                      ✏️ 填写实际行为
+                    </button>
                   </div>
                   <div className="space-y-3">
                     <div className="flex justify-between items-center">
@@ -160,7 +207,7 @@ export default function InsightsPage() {
                     </div>
                     <div className="flex justify-between items-center">
                       <span className="text-sm text-gray-500">空调温度</span>
-                      <span className="font-medium text-gray-800">{contrast.implicitProfile.actualAcTemp}°C</span>
+                      <span className="font-medium text-gray-800">{typeof contrast.implicitProfile.actualAcTemp === 'number' ? `${contrast.implicitProfile.actualAcTemp}°C` : contrast.implicitProfile.actualAcTemp}</span>
                     </div>
                   </div>
                 </div>
@@ -337,6 +384,54 @@ export default function InsightsPage() {
               )}
             </>
           )}
+        </div>
+      )}
+
+      {/* 自报实际行为模态框 */}
+      {showSelfReport && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={() => setShowSelfReport(false)}>
+          <div className="bg-white rounded-2xl p-6 w-full max-w-md mx-4" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-lg font-bold text-gray-800 mb-4">📝 填写实际行为</h3>
+            <p className="text-sm text-gray-500 mb-4">填写你的真实行为数据，帮助系统更准确地分析偏好偏差。</p>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">实际睡觉时间</label>
+                <input
+                  type="time"
+                  value={selfReportForm.actual_sleep_time}
+                  onChange={(e) => setSelfReportForm({ ...selfReportForm, actual_sleep_time: e.target.value })}
+                  className="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-green-500 focus:border-transparent outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">实际空调温度 (°C)</label>
+                <input
+                  type="number"
+                  min={16}
+                  max={32}
+                  value={selfReportForm.actual_ac_temp}
+                  onChange={(e) => setSelfReportForm({ ...selfReportForm, actual_ac_temp: e.target.value })}
+                  placeholder="例如: 25"
+                  className="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-green-500 focus:border-transparent outline-none"
+                />
+              </div>
+              <div className="flex gap-2">
+                <button
+                  onClick={handleSelfReport}
+                  disabled={selfReportLoading}
+                  className="flex-1 bg-green-500 hover:bg-green-600 disabled:bg-green-300 text-white font-medium py-2.5 rounded-lg transition text-sm"
+                >
+                  {selfReportLoading ? '提交中...' : '提交'}
+                </button>
+                <button
+                  onClick={() => setShowSelfReport(false)}
+                  className="px-4 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 font-medium rounded-lg transition text-sm"
+                >
+                  取消
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </div>

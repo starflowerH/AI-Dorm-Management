@@ -3,10 +3,10 @@ import { useAuthStore } from '../stores/authStore'
 
 const allNavItems = [
   { path: '/dashboard', label: '首页', icon: '🏠', roles: null },
-  { path: '/preferences', label: '偏好', icon: '⚙️', roles: null },
-  { path: '/insights', label: '洞察', icon: '📊', roles: null },
-  { path: '/negotiation', label: '协商', icon: '🤝', roles: null },
-  { path: '/governance', label: '治理', icon: '🏛️', roles: null },
+  { path: '/preferences', label: '偏好', icon: '⚙️', roles: ['user'] },
+  { path: '/insights', label: '洞察', icon: '📊', roles: ['user'] },
+  { path: '/negotiation', label: '协商', icon: '🤝', roles: ['user'] },
+  { path: '/governance', label: '治理', icon: '🏛️', roles: ['user'] },
   { path: '/admin', label: '管理', icon: '🛡️', roles: ['school_admin', 'super_admin'] },
 ]
 
@@ -19,10 +19,18 @@ export default function Layout() {
     navigate('/login')
   }
 
+  const isAdmin = user?.role === 'school_admin' || user?.role === 'super_admin'
+
   // 根据角色过滤导航项
   const navItems = allNavItems.filter((item) => {
+    // 管理员只看首页和管理
+    if (isAdmin) {
+      return item.path === '/dashboard' || item.path === '/admin'
+    }
+    // 普通用户看除了管理以外的所有项
+    if (item.roles && item.roles.includes('user')) return true
     if (!item.roles) return true
-    return user?.role && item.roles.includes(user.role)
+    return false
   })
 
   const linkClass = (isActive: boolean) =>

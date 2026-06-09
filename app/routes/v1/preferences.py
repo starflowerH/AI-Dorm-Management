@@ -87,15 +87,17 @@ async def submit_full_preference(
 
         data = request.model_dump()
 
+        # 过滤出 UserHabit 模型支持的字段（排除 room_id 等无关字段）
+        habit_fields = {key: value for key, value in data.items() if hasattr(UserHabit, key) and key != 'user_id'}
+
         if habit:
             # 更新现有记录
-            for key, value in data.items():
-                if hasattr(habit, key) and key != 'user_id':
-                    setattr(habit, key, value)
+            for key, value in habit_fields.items():
+                setattr(habit, key, value)
             habit.updated_at = datetime.utcnow()
         else:
             # 创建新记录
-            habit = UserHabit(user_id=user.user_id, **data)
+            habit = UserHabit(user_id=user.user_id, **habit_fields)
             db.add(habit)
 
         db.commit()
@@ -125,48 +127,48 @@ async def get_my_preference(
         data = {
             "sleepTime": habit.sleep_time or "",
             "wakeTime": habit.wake_time or "",
-            "expectedSleepTime": "",
-            "expectedWakeTime": "",
-            "weekendDiff": "",
-            "alarmHabit": "",
+            "expectedSleepTime": habit.expected_sleep_time or "",
+            "expectedWakeTime": habit.expected_wake_time or "",
+            "weekendDiff": habit.weekend_diff or "",
+            "alarmHabit": habit.alarm_habit or "",
             "napHabit": habit.nap_habit or False,
             "stayUpLate": habit.stay_up_late or False,
             "cleanliness": habit.cleanliness or "",
             "cleanLevel": habit.clean_level or 3,
-            "showerFreq": "",
-            "clothesWash": "",
-            "trashDuty": "",
-            "mealRegularity": "",
-            "strongFood": "",
-            "deliveryFreq": "",
+            "showerFreq": habit.shower_freq or "",
+            "clothesWash": habit.clothes_wash or "",
+            "trashDuty": habit.trash_duty or "",
+            "mealRegularity": habit.meal_regularity or "",
+            "strongFood": habit.strong_food or "",
+            "deliveryFreq": habit.delivery_freq or "",
             "tempPreference": habit.temp_preference or "",
             "windowVentilation": habit.window_ventilation or False,
             "lightPreference": habit.light_preference or "",
-            "acHabit": "",
-            "nightLight": "",
+            "acHabit": habit.ac_habit or "",
+            "nightLight": habit.night_light or "",
             "noiseSensitivity": habit.noise_sensitivity or "",
             "useHeadphones": habit.use_headphones or False,
             "gameVideoSound": habit.game_video_sound or False,
-            "videoCallTolerance": "",
-            "videoCallFreq": "",
+            "videoCallTolerance": habit.video_call_tolerance or "",
+            "videoCallFreq": habit.video_call_freq or "",
             "personality": habit.personality or "",
             "bringFriends": habit.bring_friends or "",
             "smoking": habit.smoking or False,
             "snoring": habit.snoring or False,
-            "hasPartner": False,
-            "partnerCallFreq": "",
+            "hasPartner": habit.has_partner or False,
+            "partnerCallFreq": habit.partner_call_freq or "",
             "studyLocation": habit.study_location or "",
             "quietStudy": habit.quiet_study or False,
-            "examBehavior": "",
-            "remoteWork": False,
-            "roomTime": "",
-            "itemSharing": "",
-            "borrowTolerance": "",
-            "eatNearDesk": "",
-            "publicSpace": "",
-            "conflictResolution": "",
-            "covenantWillingness": False,
-            "dutySystem": "",
+            "examBehavior": habit.exam_behavior or "",
+            "remoteWork": habit.remote_work or False,
+            "roomTime": habit.room_time or "",
+            "itemSharing": habit.item_sharing or "",
+            "borrowTolerance": habit.borrow_tolerance or "",
+            "eatNearDesk": habit.eat_near_desk or "",
+            "publicSpace": habit.public_space or "",
+            "conflictResolution": habit.conflict_resolution or "",
+            "covenantWillingness": habit.covenant_willingness or False,
+            "dutySystem": habit.duty_system or "",
             "specialSchedule": habit.special_schedule or "",
         }
 

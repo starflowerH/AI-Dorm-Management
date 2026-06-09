@@ -123,9 +123,11 @@ async def get_room_members(
         )
 
     members = db.query(User).filter(User.room_id == user.room_id).all()
+    room = db.query(Room).filter(Room.room_id == user.room_id).first()
 
     return RoomMembersResponse(
         room_id=user.room_id,
+        room_name=room.room_name if room else None,
         members=[
             {
                 "user_id": m.user_id,

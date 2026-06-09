@@ -3,6 +3,7 @@
 """
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from sqlalchemy import func, desc
 from app.database import get_db
@@ -10,6 +11,7 @@ from app.deps import get_current_user
 from app.models.shared import User, IoTData, Violation, Preference, UserHabit
 from app.utils.response_wrapper import ResponseWrapper
 from app.utils.constants import CONFLICT_PREDICTION_THRESHOLD
+from typing import Optional
 from datetime import datetime, timedelta
 from collections import defaultdict
 from statistics import mean, stdev
@@ -84,12 +86,27 @@ def _get_explicit_profile(db: Session, user_id: str, room_id: str) -> dict:
 
 
 def _get_implicit_profile(db: Session, user_id: str, room_id: str) -> dict:
-    """从 IoT 数据推断用户实际行为画像。"""
+    """从自报数据或 IoT 数据推断用户实际行为画像。"""
+
+    # 优先从自报 implicit 偏好中读取
+    implicit_pref = db.query(Preference).filter(
+        Preference.user_id == user_id,
+        Preference.room_id == room_id,
+        Preference.preference_type == "implicit",
+    ).first()
+
+    if implicit_pref:
+        actual_sleep_time = implicit_pref.sleep_time if implicit_pref.sleep_time else "未知"
+        actual_ac_temp = implicit_pref.ac_temp_preference if implicit_pref.ac_temp_preference else None
+        return {
+            "actualAverageSleepTime": actual_sleep_time,
+            "actualAcTemp": actual_ac_temp if actual_ac_temp else "数据不足",
+        }
+
+    # 没有自报数据，从 IoT 数据推断
     thirty_days_ago = datetime.utcnow() - timedelta(days=30)
 
     # --- 实际睡觉时间推断 ---
-    # 逻辑：取用户操作的 SMART_PLUG POWER_TOGGLE=OFF 事件中，晚间(20:00-06:00)的
-    # 每天最后一次操作时间，作为入睡时间的代理指标
     sleep_events = db.query(IoTData).filter(
         IoTData.room_id == room_id,
         IoTData.operator_id == user_id,
@@ -740,4 +757,70 @@ async def get_room_comparison(
 
     except Exception as e:
         logger.error(f"Room comparison error: {e}")
+        return ResponseWrapper.server_error(str(e))
+
+
+# ==================== 自报实际行为 ====================
+
+
+class SelfReportRequest(BaseModel):
+    """用户自报实际行为数据"""
+    actual_sleep_time: Optional[str] = None  # HH:mm format
+    actual_ac_temp: Optional[int] = None  # 摄氏度
+
+
+@router.post("/self-report")
+async def self_report(
+    request: SelfReportRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """用户自报实际行为数据（实际睡觉时间、实际空调温度等）
+
+    将数据存入 Preference 表的 implicit 类型记录中。
+    """
+    try:
+        room_id = user.room_id
+        if not room_id:
+            return ResponseWrapper.client_error("用户尚未加入寝室，无法提交自报数据")
+
+        # 查找或创建 implicit 类型的 Preference 记录
+        existing = db.query(Preference).filter(
+            Preference.user_id == user.user_id,
+            Preference.room_id == room_id,
+            Preference.preference_type == "implicit",
+        ).first()
+
+        if existing:
+            if request.actual_sleep_time is not None:
+                existing.sleep_time = request.actual_sleep_time
+            if request.actual_ac_temp is not None:
+                existing.ac_temp_preference = request.actual_ac_temp
+            existing.updated_at = datetime.utcnow()
+        else:
+            implicit_pref = Preference(
+                user_id=user.user_id,
+                room_id=room_id,
+                sleep_time=request.actual_sleep_time,
+                ac_temp_preference=request.actual_ac_temp,
+                preference_type="implicit",
+            )
+            db.add(implicit_pref)
+
+        db.commit()
+
+        return ResponseWrapper.success(
+            data={
+                "userId": user.user_id,
+                "roomId": room_id,
+                "actualSleepTime": request.actual_sleep_time,
+                "actualAcTemp": request.actual_ac_temp,
+                "saved": True,
+            },
+            message="实际行为数据已保存",
+        )
+
+    except Exception as e:
+        logger.error(f"Self report error: {e}")
+        db.rollback()
         return ResponseWrapper.server_error(str(e))
