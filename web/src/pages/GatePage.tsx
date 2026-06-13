@@ -6,7 +6,7 @@ const VALID_CODES = ['dorm2026', 'test123']
 
 export default function GatePage() {
   const navigate = useNavigate()
-  const [code, setCode] = useState('')
+  const [code, setCode] = useState(VALID_CODES[0])
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
