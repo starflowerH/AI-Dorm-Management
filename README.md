@@ -1,274 +1,111 @@
-# 寝室智能自治系统（Dormitory Autonomy System）
+# 🏠 AI-Dorm-Management — 寝室智能自治系统
 
-## 项目概述
+> 基于IoT + 博弈论 + LLM的动态寝室治理平台
 
-寝室智能自治系统是一个基于数据深度、算法深度和系统深度三层核心架构的后端解决方案。通过物联网联动、博弈论算法和大语言模型驱动的非暴力沟通机制，将传统静态的寝室公约转化为动态运行的微型社会治理自治系统。
+一个将传统静态寝室公约转化为动态微型社会治理系统的后端平台。通过物联网数据联动、博弈论算法决策、大语言模型驱动的非暴力沟通机制，实现寝室成员间的智能自治。
 
-## 系统架构
+## ✨ 核心功能
 
-```
-┌─────────────────────────────────────────────────────────┐
-│        数据深度：行为洞察与冲突预测                      │
-├─────────────────────────────────────────────────────────┤
-│        算法深度：博弈论权衡与可视化                      │
-├─────────────────────────────────────────────────────────┤
-│        系统深度：自治闭环与动态修正                      │
-└─────────────────────────────────────────────────────────┘
-```
+| 模块 | 说明 |
+|------|------|
+| 🏘️ 寝室管理 | 学校/寝室/成员层级管理 |
+| 📜 公约系统 | 动态公约生成、投票表决、修订历史 |
+| 🗳️ 投票治理 | 投票权重机制、表决记录、民主决策 |
+| ⚠️ 违规处理 | 违规记录、申诉流程、信用分体系 |
+| 🤝 非暴力沟通 | LLM驱动的冲突调解、协商建议 |
+| 🏆 英雄系统 | 用户角色/英雄选择、个性化展示 |
+| 🌡️ IoT数据 | 传感器数据采集（温度/湿度/噪音/光照） |
+| 📋 习惯追踪 | 用户作息习惯记录与分析 |
+| 📊 信用体系 | 信用分动态调整、权重修正 |
 
-## 技术栈
-
-- **后端框架**: FastAPI 0.104.1
-- **Web服务器**: Uvicorn 0.24.0
-- **数据库**: MySQL 8.0+
-- **ORM**: SQLAlchemy 2.0.23
-- **数据验证**: Pydantic 2.5.0
-- **环境管理**: Python-dotenv 1.0.0
-
-## 项目结构
+## 🛠️ 技术栈
 
 ```
-寝室公约器/
-├── app/
-│   ├── __init__.py
-│   ├── main.py                          # FastAPI应用入口
-│   ├── config.py                        # 应用配置
-│   ├── database.py                      # 数据库连接配置
-│   ├── models/                          # SQLAlchemy模型
-│   │   ├── __init__.py
-│   │   └── shared.py                    # 数据模型定义
-│   ├── schemas/                         # Pydantic数据验证模型
-│   │   ├── __init__.py
-│   │   └── request.py                   # 请求/响应数据模型
-│   ├── routes/                          # API路由
-│   │   ├── __init__.py
-│   │   └── v1/
-│   │       ├── __init__.py
-│   │       ├── data_sources.py          # IoT数据源接口
-│   │       ├── insights.py              # 行为洞察接口
-│   │       ├── negotiation.py           # 博弈论协商接口
-│   │       └── governance.py            # 治理自治接口
-│   ├── services/                        # 业务逻辑服务层
-│   │   └── __init__.py
-│   └── utils/                           # 工具函数
-│       ├── __init__.py
-│       ├── response_wrapper.py          # 统一响应包装器
-│       └── constants.py                 # 常量和枚举
-├── requirements.txt                     # Python依赖
-├── .env.example                         # 环境变量示例
-├── docker-compose.yml                   # Docker容器编排
-└── README.md                            # 本文件
+后端框架: Spring Boot + MyBatis-Plus
+数据库:   MariaDB (MySQL兼容)
+缓存:     Redis
+AI模型:   LLM集成（沟通调解）
+通信:     RESTful API
+构建:     Maven
 ```
 
-## 快速开始
+## 📁 项目结构
 
-### 1. 环境设置
+```
+src/main/java/
+├── controller/       # REST API
+│   ├── AuthController        # 认证（登录/注册）
+│   ├── RoomController        # 寝室管理
+│   ├── CovenantController    # 公约管理
+│   ├── VoteController        # 投票系统
+│   ├── ViolationController   # 违规处理
+│   ├── AppealController      # 申诉流程
+│   ├── HeroController        # 英雄系统
+│   ├── IoTController         # IoT数据
+│   └── UserController        # 用户管理
+├── service/          # 业务逻辑
+├── mapper/           # MyBatis接口
+├── entity/           # 实体类
+└── config/           # 配置类
+```
+
+## 📊 数据库设计
+
+| 表名 | 说明 |
+|------|------|
+| `users` | 用户（学校/寝室/信用分/角色） |
+| `schools` | 学校信息 |
+| `rooms` | 寝室信息 |
+| `login` | 登录账号 |
+| `covenant_plans` | 公约计划 |
+| `governance_revisions` | 公约修订历史 |
+| `votes` / `vote_records` | 投票 + 投票记录 |
+| `violations` | 违规记录 |
+| `hero` / `user_signature_hero` | 英雄 + 用户英雄 |
+| `iot_data` | IoT传感器数据 |
+| `user_habits` | 用户习惯 |
+| `preferences` | 用户偏好 |
+
+## 🚀 快速开始
 
 ```bash
-# 克隆项目（如果使用git）
-git clone <repository_url>
-cd 寝室公约器
+# 1. 创建数据库
+mysql -e "CREATE DATABASE dormitory_autonomy_db CHARACTER SET utf8mb4;"
 
-# 创建Python虚拟环境
-python -m venv venv
+# 2. 配置 application.yml 数据库连接
 
-# 激活虚拟环境
-# Windows:
-venv\Scripts\activate
-# macOS/Linux:
-source venv/bin/activate
+# 3. 构建运行
+mvn clean package -DskipTests
+java -jar target/dormitory-autonomy.jar
 ```
 
-### 2. 安装依赖
+## 🔌 核心API
 
-```bash
-pip install -r requirements.txt
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| POST | `/auth/login` | 登录 |
+| POST | `/auth/register` | 注册 |
+| GET | `/room/list` | 寝室列表 |
+| POST | `/covenant/create` | 创建公约 |
+| POST | `/vote/cast` | 投票 |
+| GET | `/violation/list` | 违规记录 |
+| POST | `/appeal/submit` | 提交申诉 |
+| GET | `/hero/list` | 英雄列表 |
+| POST | `/iot/report` | 上报IoT数据 |
+
+## 💡 设计理念
+
+```
+传统寝室管理：静态公约 → 无人遵守 → 矛盾积累
+        ↓
+智能自治系统：
+  IoT感知 → 数据驱动 → 博弈决策 → LLM调解 → 动态公约
+  └── 温湿度/噪音 └── 量化评估 └── 投票表决 └── 非暴力沟通 └── 自动调整
 ```
 
-### 3. 配置环境变量
-
-```bash
-# 复制示例配置
-cp .env.example .env
-
-# 编辑 .env 文件，配置数据库连接
-# DATABASE_URL=mysql+mysqlconnector://root:password@localhost:3306/dormitory_autonomy_db
-```
-
-### 4. 数据库初始化
-
-```bash
-# 使用Docker Compose启动MySQL（可选）
-docker-compose up -d
-
-# 或者使用本地MySQL，确保数据库已创建
-# CREATE DATABASE dormitory_autonomy_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-```
-
-### 5. 创建数据库表
-
-```bash
-python -c "
-from app.database import engine, Base
-from app.models import *
-Base.metadata.create_all(bind=engine)
-print('数据库表创建成功！')
-"
-```
-
-### 6. 启动应用
-
-```bash
-# 开发模式（热重载）
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
-
-# 或者直接运行
-python app/main.py
-```
-
-应用将在 `http://localhost:8000` 启动
-
-## API文档
-
-### 自动文档
-
-启动应用后，访问以下URL：
-
-- **Swagger UI**: http://localhost:8000/docs
-- **ReDoc**: http://localhost:8000/redoc
-
-### API端点总览
-
-#### 模块一：行为洞察与数据深度
-
-| 方法 | 端点 | 功能 |
-|-----|------|------|
-| POST | `/api/v1/data-sources/iot-webhook` | 接收IoT设备数据 |
-| GET | `/api/v1/insights/contrast-report` | 获取自报vs真实对比报告 |
-| GET | `/api/v1/insights/conflict-prediction` | 获取冲突预警 |
-
-#### 模块二：博弈论与权衡
-
-| 方法 | 端点 | 功能 |
-|-----|------|------|
-| GET | `/api/v1/negotiation/pareto-frontier` | 获取帕累托前沿 |
-| GET | `/api/v1/negotiation/optimal-solutions` | 获取最优解（Nash & KS） |
-| POST | `/api/v1/negotiation/commit-plan` | 提交最终协商方案 |
-
-#### 模块三：自治治理
-
-| 方法 | 端点 | 功能 |
-|-----|------|------|
-| POST | `/api/v1/governance/sync-iot-rules` | 同步IoT规则 |
-| POST | `/api/v1/governance/violations` | 上报违约事件 |
-| POST | `/api/v1/governance/revisions/initiate` | 发起公约迭代周期 |
-| POST | `/api/v1/governance/mediation/nvc-generate` | 生成NVC调解话术 |
-
-## 数据库设计
-
-### 核心表结构
-
-- **users**: 用户信息
-- **rooms**: 房间信息
-- **preferences**: 用户偏好（显式和隐式）
-- **iot_data**: IoT传感器数据
-- **violations**: 违约事件记录
-- **covenant_plans**: 寝室公约方案
-- **governance_revisions**: 治理周期修订
-
-详见 `app/models/shared.py`
-
-## 响应格式
-
-所有API响应遵循统一格式：
-
-```json
-{
-  "code": 200,
-  "message": "操作成功",
-  "data": {}
-}
-```
-
-**状态码说明：**
-- `200`: 成功
-- `400`: 客户端参数错误
-- `401`: 未授权
-- `403`: 权限不足
-- `404`: 资源不存在
-- `500`: 服务端异常
-
-## 开发指南
-
-### 添加新的API端点
-
-1. **创建数据模型** (如需要)
-   - 在 `app/models/shared.py` 中定义SQLAlchemy模型
-
-2. **定义Pydantic Schema**
-   - 在 `app/schemas/request.py` 中定义请求/响应模型
-
-3. **实现业务逻辑**
-   - 在 `app/services/` 中创建服务类
-
-4. **创建路由**
-   - 在 `app/routes/v1/` 中创建或修改路由模块
-   - 使用 `ResponseWrapper` 包装响应
-
-5. **注册路由**
-   - 在 `app/main.py` 中使用 `app.include_router()` 注册
-
-### 代码规范
-
-- 使用类型提示（Type Hints）
-- 添加docstring文档
-- 遵循PEP 8风格指南
-- 使用统一的响应包装器
-
-## Docker部署
-
-### 使用Docker Compose
-
-```bash
-# 启动服务
-docker-compose up -d
-
-# 查看日志
-docker-compose logs -f
-
-# 停止服务
-docker-compose down
-```
-
-## 环境变量配置
-
-| 变量 | 默认值 | 说明 |
-|------|--------|------|
-| `DATABASE_URL` | - | MySQL数据库连接字符串 |
-| `SERVER_HOST` | 0.0.0.0 | 服务器绑定地址 |
-| `SERVER_PORT` | 8000 | 服务器端口 |
-| `DEBUG` | true | 调试模式 |
-| `API_VERSION` | v1 | API版本 |
-| `APP_NAME` | Dormitory Autonomy System | 应用名称 |
-
-## 扩展计划
-
-1. **AI智能申诉仲裁** - 允许用户对违约事件进行申诉，由AI进行人性化豁免判定
-2. **正和博弈代币机制** - 引入激励代币系统，将零和博弈转换为正和激励
-
-## 许可证
+## 📄 License
 
 MIT License
 
-## 贡献指南
-
-欢迎提交Issue和Pull Request！
-
-## 支持
-
-遇到问题？请创建Issue或联系开发团队。
-
 ---
-
-**最后更新**: 2026年5月18日  
-**版本**: 1.0.0-alpha
+> 🏫 衡阳师范学院 · 软件工程 · 海峡两岸港澳创新创业大赛
