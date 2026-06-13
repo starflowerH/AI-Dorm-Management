@@ -42,7 +42,7 @@ function GateRoute({ children }: { children: React.ReactNode }) {
 
 function App() {
   return (
-    <Router>
+    <Router basename="/dorm">
       <Routes>
         <Route path="/gate" element={<GatePage />} />
         <Route path="/login" element={<GateRoute><GuestRoute><LoginPage /></GuestRoute></GateRoute>} />
