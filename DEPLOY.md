@@ -6,7 +6,7 @@
 
 ```bash
 # 在本地执行，将项目上传到服务器
-scp -r . root@118.31.34.27:/opt/dormitory-system
+scp -r . root@<YOUR_SERVER_IP>:/opt/dormitory-system
 ```
 
 或者使用 FTP 工具（如 FileZilla）将整个项目文件夹上传到服务器的 `/opt/dormitory-system` 目录。
@@ -14,7 +14,7 @@ scp -r . root@118.31.34.27:/opt/dormitory-system
 ### 2. SSH 登录服务器
 
 ```bash
-ssh root@118.31.34.27
+ssh root@<YOUR_SERVER_IP>
 ```
 
 ### 3. 进入项目目录并运行部署脚本
@@ -27,7 +27,7 @@ chmod +x deploy.sh
 
 ### 4. 访问系统
 
-部署完成后，访问：`http://118.31.34.27`
+部署完成后，访问：`http://<YOUR_SERVER_IP>`
 
 邀请码：`dorm2026` 或 `test123`
 

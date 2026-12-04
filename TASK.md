@@ -1,11 +1,11 @@
 # 寝室自治系统 - 剩余修复任务
 
 ## 项目位置
-- 前端: `/home/xiaoyuyu/work/dormitory-autonomy/web/`
-- 后端: `/home/xiaoyuyu/work/dormitory-autonomy/app/`
-- 部署路径: `/opt/1panel/apps/openresty/openresty/www/api.xyyxt.xyz/`
+- 前端: `<PROJECT_ROOT>/web/`
+- 后端: `<PROJECT_ROOT>/app/`
+- 部署路径: `/opt/1panel/apps/openresty/openresty/www/<YOUR_DOMAIN>/`
 - 后端运行: systemd service `dorm-backend` (port 8002)
-- 数据库: `dormitory_autonomy_db`, user: `app_user`, password: `app_password_2026`
+- 数据库: `dormitory_autonomy_db`, user: `<DB_USER>`, password: `<DB_PASSWORD>`
 
 ## 任务清单
 
@@ -59,6 +59,6 @@
 
 ## 技术要求
 - 所有修改完成后必须 `npm run build` 构建前端
-- 将 `dist/` 内容复制到 `/opt/1panel/apps/openresty/openresty/www/api.xyyxt.xyz/`
+- 将 `dist/` 内容复制到 `/opt/1panel/apps/openresty/openresty/www/<YOUR_DOMAIN>/`
 - 重启后端: `sudo systemctl restart dorm-backend`
 - 验证后端健康: `curl http://127.0.0.1:8002/docs`
